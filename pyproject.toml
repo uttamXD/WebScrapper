@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Self-hosted, recipe-driven scraper for user-approved sources, with SQLite storage and a minimal dashboard."
 requires-python = ">=3.12"
 dependencies = [
+    "apscheduler>=3.10,<4",
     "httpx>=0.29.0",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",

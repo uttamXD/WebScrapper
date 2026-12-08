@@ -38,9 +38,9 @@ flowchart TD
     ANA --> PAGES
 ```
 
-## Current state (M4)
+## Current state (M5)
 
-Built: the path from recipe to stored records, run by hand with `python -m webscrapper.run`. There is no scheduler, queue, worker or dashboard yet.
+Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue and job loop, and the path from recipe to stored records, which can also be run by hand with `python -m webscrapper.run`. No dashboard yet.
 
 | Module | Job |
 | --- | --- |
@@ -49,6 +49,8 @@ Built: the path from recipe to stored records, run by hand with `python -m websc
 | `extract.py` | `fetch_pages` (follow links, page cap) and `extract_records` |
 | `storage.py` | Records with deduplication by content hash, raw snapshots with `.json` sidecars, JSONL/CSV exports |
 | `pipeline.py` | One run: `run_recipe` (fetch) or `reextract` (from snapshots), with a `jobs` and `runs` row each |
+| `jobs.py` | The queue in the `jobs` table: enqueue, atomic claim, retry or dead, pause on block, stuck-job recovery, heartbeat |
+| `worker.py` | Worker process: syncs sources from `recipes/`, APScheduler cron jobs that enqueue, loop that runs one job at a time and logs to `logs` |
 | `db.py` | WAL connection, transactions, numbered SQL migrations |
 
 Data directory (git-ignored, default `data/`):

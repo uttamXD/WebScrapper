@@ -4,16 +4,23 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _MIGRATION_NAME = re.compile(r"^(\d{4})_[\w-]+\.sql$")
+_TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def utc_now() -> str:
     """Current time in the stored timestamp format (T-001), e.g. 2026-12-08T09:30:00Z."""
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime(_TS_FORMAT)
+
+
+def shift(ts: str, seconds: float) -> str:
+    """A stored timestamp moved by a number of seconds (negative moves back)."""
+    moved = datetime.strptime(ts, _TS_FORMAT) + timedelta(seconds=seconds)
+    return moved.strftime(_TS_FORMAT)
 
 
 @contextmanager

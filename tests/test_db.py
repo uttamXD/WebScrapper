@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from webscrapper.db import connect, migrate
+from webscrapper.db import connect, migrate, shift
 
 # Hand-copied from the guide's 03 - Architecture/Data Model.md. Do not derive from the code.
 EXPECTED_COLUMNS = {
@@ -30,6 +30,8 @@ EXPECTED_COLUMNS = {
         "fields",
     ],
     "logs": ["id", "run_id", "ts", "level", "message"],
+    # Added in M5 (D-016): one row, the worker's heartbeat.
+    "worker": ["id", "pid", "started_at", "heartbeat_at"],
 }
 
 
@@ -47,7 +49,7 @@ def table_names(conn: sqlite3.Connection) -> set[str]:
     return {r[0] for r in rows}
 
 
-def test_fresh_database_has_exactly_the_five_tables(db: sqlite3.Connection) -> None:
+def test_fresh_database_has_exactly_the_expected_tables(db: sqlite3.Connection) -> None:
     assert table_names(db) == set(EXPECTED_COLUMNS)
 
 
@@ -76,9 +78,9 @@ def test_connect_enables_foreign_keys_and_busy_timeout(tmp_path: Path) -> None:
 
 def test_migrate_twice_applies_nothing_the_second_time(tmp_path: Path) -> None:
     conn = connect(tmp_path / "scraper.db")
-    assert migrate(conn) == [1]
+    assert migrate(conn) == [1, 2]
     assert migrate(conn) == []
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
 
 
 def test_failed_migration_rolls_back_completely(tmp_path: Path) -> None:
@@ -120,3 +122,15 @@ def test_duplicate_record_for_same_source_and_hash_is_rejected(db: sqlite3.Conne
 def test_job_for_unknown_source_is_rejected(db: sqlite3.Connection) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         db.execute("INSERT INTO jobs (source_id, run_after) VALUES (999, '2026-12-08T00:00:00Z')")
+
+
+def test_worker_table_holds_at_most_one_row(db: sqlite3.Connection) -> None:
+    sql = "INSERT INTO worker (id, pid, started_at, heartbeat_at) VALUES (?, 1, 't', 't')"
+    db.execute(sql, (1,))
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(sql, (2,))
+
+
+def test_shift_moves_a_timestamp_by_seconds() -> None:
+    assert shift("2026-12-08T23:59:30Z", 45) == "2026-12-09T00:00:15Z"
+    assert shift("2026-12-08T00:00:00Z", -600) == "2026-12-07T23:50:00Z"

@@ -39,16 +39,19 @@ def ensure_source(conn: sqlite3.Connection, recipe: Recipe, recipe_path: Path) -
     return source_id
 
 
-def start_run(conn: sqlite3.Connection, source_id: int, now: str) -> int:
-    """Record a job (already running, one attempt) and its run; return the run id.
+def start_run(conn: sqlite3.Connection, source_id: int, now: str, job_id: int | None = None) -> int:
+    """Record a run for a job the worker claimed; return the run id.
 
-    Until the M5 queue exists, every run is started by hand, so it gets its own job row.
+    Without a job_id (a run started by hand), a job row is created for it first,
+    already running with one attempt (T-011).
     """
     with transaction(conn):
-        job_id = conn.execute(
-            "INSERT INTO jobs (source_id, run_after, status, attempts) VALUES (?, ?, 'running', 1)",
-            (source_id, now),
-        ).lastrowid
+        if job_id is None:
+            job_id = conn.execute(
+                "INSERT INTO jobs (source_id, run_after, status, attempts)"
+                " VALUES (?, ?, 'running', 1)",
+                (source_id, now),
+            ).lastrowid
         run_id = conn.execute(
             "INSERT INTO runs (job_id, started_at) VALUES (?, ?)", (job_id, now)
         ).lastrowid
@@ -76,6 +79,16 @@ def finish_run(
             " WHERE id = (SELECT job_id FROM runs WHERE id = ?)",
             ("failed" if status == "failed" else "done", error, run_id),
         )
+
+
+def add_log(
+    conn: sqlite3.Connection, run_id: int | None, level: str, message: str, now: str
+) -> None:
+    """Append a line to the logs table; run_id is None for worker-level messages."""
+    conn.execute(
+        "INSERT INTO logs (run_id, ts, level, message) VALUES (?, ?, ?, ?)",
+        (run_id, now, level, message),
+    )
 
 
 def save_records(

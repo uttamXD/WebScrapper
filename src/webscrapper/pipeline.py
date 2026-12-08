@@ -42,6 +42,20 @@ def run_recipe(
     """
     source_id = ensure_source(conn, recipe, recipe_path)
     run_id = start_run(conn, source_id, now())
+    return execute_run(conn, recipe, data_dir, source_id, run_id, fetch, now, max_pages)
+
+
+def execute_run(
+    conn: sqlite3.Connection,
+    recipe: Recipe,
+    data_dir: Path,
+    source_id: int,
+    run_id: int,
+    fetch: Callable[[str], str],
+    now: Callable[[], str],
+    max_pages: int = MAX_PAGES,
+) -> RunResult:
+    """Do the work of a run that has already been started (by hand or by the worker)."""
     try:
         pages = fetch_pages(recipe, fetch, max_pages=max_pages, now=now)
         for seq, page in enumerate(pages, start=1):

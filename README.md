@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M4 done (polite fetching: robots.txt, per-domain rate limit, retries with backoff, blocks stop the run), M5 next. You can run any recipe by hand; there is no scheduler or dashboard yet.
+**Status:** M5 done (queue, scheduler and worker: recipes run on their schedule, unattended), M6 next. No dashboard yet; read the worker's output or the `logs` table.
 
 ## Quickstart
 
@@ -28,8 +28,11 @@ uv run python -m webscrapper.run recipes/books-toscrape.yaml
 # re-extract from saved pages without fetching (e.g. after fixing a selector)
 uv run python -m webscrapper.run recipes/books-toscrape.yaml --from-snapshots data/raw/books-toscrape/<date>
 
-# run the worker (scheduler and fetcher)
-not yet (M5)
+# run the worker: runs every recipe in recipes/ on its schedule until you press Ctrl+C
+uv run python -m webscrapper.worker
+
+# a site blocked us and the source was paused: after checking the site, resume it
+uv run python -m webscrapper.worker --enable books-toscrape
 
 # run the dashboard
 not yet (M7)
@@ -45,7 +48,7 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 2. Create `recipes/<name>.yaml` (start URLs, item selector, fields, required fields, schedule, rate limit). Copy `recipes/books-toscrape.yaml` as a starting point. Each field has a CSS selector and `get: text`, `href` (made absolute) or `datetime` (ISO-8601). Unknown keys are errors, so typos are caught. Field names may not reuse the metadata column names (`id`, `run_id`, `source`, `topic`, `source_url`, `fetched_at`, `content_hash`).
 3. Save a page as a fixture under `tests/fixtures/<name>/` and add a test.
 4. Try it once with `uv run python -m webscrapper.run recipes/<name>.yaml`.
-5. The worker picks up the recipe on its next start (from M5).
+5. Restart the worker; it picks up the recipe and runs it on its `schedule`.
 
 ## What a run does
 
@@ -53,6 +56,10 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 2. Waits between requests to the same site according to `rate_limit.per_domain_rps` (or the site's `Crawl-delay`, if slower).
 3. Retries server errors, timeouts and HTTP 429 up to 3 times, waiting longer each time and honouring `Retry-After`.
 4. Stops requesting a site for the rest of the run on HTTP 403, a challenge page, or a 429 that will not go away. It never tries to get around a block.
+
+### The worker
+
+`python -m webscrapper.worker` loads every recipe in `recipes/` at startup, queues a job whenever a recipe's `schedule` (cron, local time) comes due, and runs one job at a time. Every step goes to the `logs` table and to the terminal. A failed job is retried after 5 and then 15 minutes, and is marked `dead` after the third failure. If a site blocks us, the job is `dead` and the source is paused until you resume it with `--enable`. If the worker is killed mid-run, the job is picked up again after 10 minutes (`--stuck-after`) when the worker next runs, without duplicating records. Restart the worker after adding or changing a recipe.
 
 Exit codes of `python -m webscrapper.run`: `0` ok, `2` bad input (recipe, contact, snapshot folder), `3` blocked by the site, `4` fetch failed (retries used up, robots.txt, other HTTP error). Failed runs are recorded in the database with the reason.
 
@@ -84,6 +91,8 @@ WebScrapper/
     storage.py     records (deduplicated), raw snapshots, JSONL/CSV exports
     pipeline.py    one run: fetch or re-extract, then store and export
     run.py         command line for one run
+    jobs.py        the job queue: enqueue, claim, retry, dead, stuck-job recovery
+    worker.py      the worker process: scheduler plus job loop and heartbeat
   data/            git-ignored: scraper.db, raw/, exports/ (see docs/ARCHITECTURE.md)
   tests/
     fixtures/<source>/   saved pages; tests never touch the network

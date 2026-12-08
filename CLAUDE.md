@@ -26,7 +26,7 @@ Fill in each only after running it successfully. uv is installed per-user; if `u
 | Type check | `uv run mypy src` |
 | Run one recipe once (live, saves to `data/`) | `uv run python -m webscrapper.run recipes/<name>.yaml` |
 | Re-extract from snapshots (offline) | `uv run python -m webscrapper.run recipes/<name>.yaml --from-snapshots data/raw/<name>/<date>` |
-| Worker | not yet (M5) |
+| Worker | `uv run python -m webscrapper.worker` (Ctrl+C to stop; `--enable NAME` resumes a paused source) |
 | Dashboard | not yet (M7) |
 
 ## Rules

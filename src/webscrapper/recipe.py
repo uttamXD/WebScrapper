@@ -5,6 +5,7 @@ from typing import Literal, Self
 from urllib.parse import urlparse
 
 import yaml
+from apscheduler.triggers.cron import CronTrigger  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 
@@ -57,6 +58,18 @@ class Recipe(_Strict):
                 raise ValueError(f"not an http(s) URL: {url!r}")
         return urls
 
+    @field_validator("schedule")
+    @classmethod
+    def _cron(cls, schedule: str | None) -> str | None:
+        if schedule is not None:
+            try:
+                CronTrigger.from_crontab(schedule)
+            except ValueError as e:
+                raise ValueError(
+                    f"not a 5-field cron expression such as '0 6 * * *' ({e})"
+                ) from None
+        return schedule
+
     @field_validator("fields")
     @classmethod
     def _no_reserved_names(cls, fields: dict[str, FieldSpec]) -> dict[str, FieldSpec]:
@@ -97,12 +110,12 @@ def load_recipe(path: Path) -> Recipe:
         raise RecipeError(f"{path}: invalid recipe:\n{_describe(e)}") from e
 
 
-def load_recipes(directory: Path) -> list[Recipe]:
-    """Load every *.yaml file in a directory, sorted by recipe name."""
-    recipes: dict[str, Recipe] = {}
+def load_recipes(directory: Path) -> list[tuple[Path, Recipe]]:
+    """Load every *.yaml file in a directory, as (path, recipe) pairs sorted by recipe name."""
+    recipes: dict[str, tuple[Path, Recipe]] = {}
     for path in sorted(directory.glob("*.yaml")):
         recipe = load_recipe(path)
         if recipe.name in recipes:
             raise RecipeError(f"{path}: duplicate recipe name '{recipe.name}'")
-        recipes[recipe.name] = recipe
+        recipes[recipe.name] = (path, recipe)
     return [recipes[name] for name in sorted(recipes)]

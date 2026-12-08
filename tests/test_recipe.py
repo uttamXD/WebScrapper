@@ -61,6 +61,8 @@ def test_get_defaults_to_text(tmp_path: Path) -> None:
         (lambda t: t + "render: chrome\n", "render"),
         (lambda t: t + "folow: { css: a.next }\n", "folow"),
         (lambda t: t.replace("  link:", "  source_url:"), "reserved"),
+        (lambda t: t + 'schedule: "every morning"\n', "schedule"),
+        (lambda t: t + 'schedule: "0 25 * * *"\n', "schedule"),
     ],
     ids=[
         "missing-item",
@@ -73,6 +75,8 @@ def test_get_defaults_to_text(tmp_path: Path) -> None:
         "bad-render",
         "typo-key",
         "reserved-field-name",
+        "schedule-not-cron",
+        "schedule-bad-hour",
     ],
 )
 def test_invalid_recipe_names_the_problem_and_the_file(
@@ -103,7 +107,8 @@ def test_load_recipes_reads_every_yaml_file_sorted_by_name(tmp_path: Path) -> No
     write(tmp_path, VALID.replace("name: demo", "name: zeta"), "z.yaml")
     write(tmp_path, VALID.replace("name: demo", "name: alpha"), "a.yaml")
     (tmp_path / "notes.txt").write_text("ignored")
-    assert [r.name for r in load_recipes(tmp_path)] == ["alpha", "zeta"]
+    loaded = load_recipes(tmp_path)
+    assert [(path.name, r.name) for path, r in loaded] == [("a.yaml", "alpha"), ("z.yaml", "zeta")]
 
 
 def test_load_recipes_rejects_duplicate_names(tmp_path: Path) -> None:
