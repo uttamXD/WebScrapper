@@ -37,7 +37,7 @@ Fill in each only after running it successfully. uv is installed per-user; if `u
 - Never commit secrets. Credentials live in `.env`.
 - Ask before installing system-wide software, large downloads, or deleting files outside this repo.
 - Do not claim something works without running it.
-- Git (D-003): local repo, no remote. Ask the user before every commit.
+- Git (D-003, D-015): remote `origin` is https://github.com/uttamXD/WebScrapper.git. Ask the user before every commit and push.
 
 ## Keep these true
 
