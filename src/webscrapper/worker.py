@@ -31,10 +31,11 @@ from webscrapper.jobs import (
     set_enabled,
     write_heartbeat,
 )
-from webscrapper.pipeline import execute_run
+from webscrapper.pipeline import execute_run, summary
 from webscrapper.recipe import Recipe, RecipeError, load_recipes
 from webscrapper.run import load_dotenv
 from webscrapper.storage import add_log, ensure_source, finish_run, start_run
+from webscrapper.validate import DEFAULTS, Thresholds, global_thresholds
 
 POLL_SECONDS = 5.0
 
@@ -63,8 +64,10 @@ class Worker:
         fetcher_factory: FetcherFactory = _default_fetcher,
         say: Callable[[str], None] = _stderr,
         stuck_after: float = STUCK_AFTER_SECONDS,
+        thresholds: Thresholds = DEFAULTS,
     ) -> None:
         self.conn = conn
+        self.thresholds = thresholds
         self.recipes_dir = recipes_dir
         self.data_dir = data_dir
         self.contact = contact
@@ -135,7 +138,14 @@ class Worker:
                 lambda message: self.log(run_id, "info", message),
             ) as fetcher:
                 result = execute_run(
-                    self.conn, recipe, self.data_dir, job.source_id, run_id, fetcher.fetch, self.now
+                    self.conn,
+                    recipe,
+                    self.data_dir,
+                    job.source_id,
+                    run_id,
+                    fetcher.fetch,
+                    self.now,
+                    thresholds=self.thresholds,
                 )
         except BlockedError as e:
             bury_blocked(self.conn, job, str(e))
@@ -157,12 +167,7 @@ class Worker:
                 ).fetchone()
                 self.log(run_id, "warning", f"run failed: {e}. Will retry at {run_after}")
         else:
-            self.log(
-                run_id,
-                "info",
-                f"run ok: {len(result.records)} records from {result.pages} pages,"
-                f" {result.saved} new",
-            )
+            self.log(run_id, *summary(result))
 
     def abandon_current(self, reason: str) -> None:
         """On shutdown mid-job: fail the run and put the job straight back in the queue."""
@@ -232,8 +237,20 @@ def main(argv: list[str] | None = None) -> int:
     if not contact:
         _stderr("error: set WEBSCRAPPER_CONTACT in .env (see .env.example)")
         return 2
+    try:
+        thresholds = global_thresholds()
+    except ValueError as e:
+        _stderr(f"error: {e} (see .env.example)")
+        return 2
 
-    worker = Worker(conn, args.recipes, args.data_dir, contact, stuck_after=args.stuck_after)
+    worker = Worker(
+        conn,
+        args.recipes,
+        args.data_dir,
+        contact,
+        stuck_after=args.stuck_after,
+        thresholds=thresholds,
+    )
     try:
         worker.sync_sources()
     except RecipeError as e:

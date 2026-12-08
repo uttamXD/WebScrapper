@@ -1,7 +1,8 @@
 """Run one recipe once: fetch, store, export, and print its records as JSON lines.
 
-Exit codes: 0 ok, 2 bad input (recipe, contact, snapshot folder), 3 blocked by the site,
-4 fetch failed (retries exhausted, robots.txt disallows, other HTTP error).
+Exit codes: 0 ok, 2 bad input (recipe, contact, threshold, snapshot folder), 3 blocked by
+the site, 4 fetch failed (retries exhausted, robots.txt disallows, other HTTP error),
+5 degraded (the run finished but failed validation; the reason is printed and logged).
 
 Usage:
     uv run python -m webscrapper.run recipes/books-toscrape.yaml
@@ -18,8 +19,10 @@ from pathlib import Path
 
 from webscrapper.db import connect, migrate, utc_now
 from webscrapper.fetch import BlockedError, Fetcher, FetchError, user_agent
-from webscrapper.pipeline import RunResult, reextract, run_recipe
+from webscrapper.pipeline import RunResult, reextract, run_recipe, summary
 from webscrapper.recipe import RecipeError, load_recipe
+from webscrapper.storage import add_log
+from webscrapper.validate import global_thresholds
 
 
 def load_dotenv(path: Path = Path(".env")) -> None:
@@ -34,18 +37,18 @@ def load_dotenv(path: Path = Path(".env")) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
 
 
-def _print_result(result: RunResult, unit: str) -> None:
+def _finish(conn: sqlite3.Connection, result: RunResult, unit: str) -> int:
+    """Print the records and the run's summary, log the summary; exit 0 if ok, 5 if degraded."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
     for r in result.records:
         print(json.dumps({"page_url": r.page_url, **r.fields}, ensure_ascii=False))
-    print(
-        f"{len(result.records)} records from {result.pages} {unit}, {result.saved} new"
-        f" (run {result.run_id})",
-        file=sys.stderr,
-    )
+    level, message = summary(result, unit)
+    add_log(conn, result.run_id, level, message, utc_now())
+    print(f"{message} (run {result.run_id})", file=sys.stderr)
     for path in result.exports:
         print(f"export: {path}", file=sys.stderr)
+    return 0 if result.validation.status == "ok" else 5
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -71,16 +74,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
+    load_dotenv()
+    try:
+        thresholds = global_thresholds()
+    except ValueError as e:
+        print(f"error: {e} (see .env.example)", file=sys.stderr)
+        return 2
+
     if args.from_snapshots is not None:
         if not any(args.from_snapshots.glob("*.json")):
             print(f"error: no snapshots in {args.from_snapshots}", file=sys.stderr)
             return 2
         conn = _open_db(args.data_dir)
-        result = reextract(conn, recipe, args.recipe, args.data_dir, args.from_snapshots, utc_now)
-        _print_result(result, "snapshots")
-        return 0
+        result = reextract(
+            conn, recipe, args.recipe, args.data_dir, args.from_snapshots, utc_now, thresholds
+        )
+        return _finish(conn, result, "snapshots")
 
-    load_dotenv()
     contact = os.environ.get("WEBSCRAPPER_CONTACT", "").strip()
     if not contact:
         print("error: set WEBSCRAPPER_CONTACT in .env (see .env.example)", file=sys.stderr)
@@ -90,15 +100,22 @@ def main(argv: list[str] | None = None) -> int:
     conn = _open_db(args.data_dir)
     try:
         with Fetcher(contact, recipe.rate_limit.per_domain_rps, log=_say) as fetcher:
-            result = run_recipe(conn, recipe, args.recipe, args.data_dir, fetcher.fetch, utc_now)
+            result = run_recipe(
+                conn,
+                recipe,
+                args.recipe,
+                args.data_dir,
+                fetcher.fetch,
+                utc_now,
+                thresholds=thresholds,
+            )
     except BlockedError as e:
         _say(f"blocked: {e}. Not retrying; check the source before running again.")
         return 3
     except FetchError as e:
         _say(f"failed: {e}. The run is recorded as failed.")
         return 4
-    _print_result(result, "pages")
-    return 0
+    return _finish(conn, result, "pages")
 
 
 def _say(message: str) -> None:

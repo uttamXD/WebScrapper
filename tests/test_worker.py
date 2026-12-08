@@ -130,12 +130,48 @@ def test_enqueued_job_is_run_with_runs_records_and_logs(
     messages = [m for (m,) in db.execute("SELECT message FROM logs WHERE run_id = 1 ORDER BY id")]
     assert messages[0] == f"job {job_id} for books-toscrape: attempt 1 of {MAX_ATTEMPTS}"
     assert "fetching https://books.toscrape.com/index.html" in messages
-    assert messages[-1] == "run ok: 40 records from 3 pages, 40 new"
+    assert messages[-1] == "run ok: 40 records from 3 pages, 40 new, fill rate 100%"
     assert db.execute("SELECT DISTINCT run_id FROM logs ORDER BY run_id").fetchall() == [
         (None,),  # "synced 1 sources", a worker-level message
         (1,),
     ]
     assert any("run ok" in line for line in said)
+
+
+def test_redesigned_site_gives_a_degraded_run_with_the_reason_logged(
+    db: sqlite3.Connection, recipes: Path, tmp_path: Path
+) -> None:
+    redesign = (FIXTURES / "redesign.html").read_text(encoding="utf-8")
+
+    def site(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/index.html":
+            return httpx.Response(200, text=redesign)
+        return books_site(request)
+
+    said: list[str] = []
+    w = make_worker(db, recipes, tmp_path, Clock(), handler=site, said=said)
+    job_id = enqueue(db, source_id(db), T0)
+    assert w.run_one() is True
+
+    # Degraded is not a failure: the job is done, not retried.
+    assert db.execute("SELECT status, attempts FROM jobs WHERE id = ?", (job_id,)).fetchone() == (
+        "done",
+        1,
+    )
+    (status, fill_rate, saved) = db.execute(
+        "SELECT status, fill_rate, records_saved FROM runs"
+    ).fetchone()
+    assert (status, saved) == ("degraded", 20)  # page 2 is unchanged and still saved
+    assert fill_rate == 140 / 160  # 40 records x 4 fields, 20 prices empty
+    (level, message) = db.execute(
+        "SELECT level, message FROM logs WHERE run_id = 1 ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    assert level == "warning"
+    assert message == (
+        "run degraded: 20 of 40 records dropped for missing a required field (price: 20)."
+        " 40 records from 3 pages, 20 new"
+    )
+    assert any("run degraded" in line for line in said)
 
 
 def test_worker_killed_mid_run_is_recovered_and_completes_once(

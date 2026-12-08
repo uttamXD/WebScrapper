@@ -37,6 +37,13 @@ class RateLimit(_Strict):
     per_domain_rps: float = Field(default=0.5, gt=0)
 
 
+class ValidateSpec(_Strict):
+    """Per-source override of the global degraded-run thresholds (D-007); unset means global."""
+
+    min_fill_rate: float | None = Field(default=None, ge=0, le=1)
+    min_records: int | None = Field(default=None, ge=0)
+
+
 class Recipe(_Strict):
     name: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
     topic: str = Field(min_length=1)
@@ -48,6 +55,9 @@ class Recipe(_Strict):
     require: list[str] = []
     schedule: str | None = None
     rate_limit: RateLimit = Field(default_factory=RateLimit)
+    # Written `validate:` in YAML; the attribute has another name because BaseModel has a
+    # validate() method.
+    validation: ValidateSpec | None = Field(default=None, alias="validate")
 
     @field_validator("start_urls")
     @classmethod

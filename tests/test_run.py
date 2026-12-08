@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,8 @@ def no_dotenv(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # Keep the developer's real .env out of the tests.
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("WEBSCRAPPER_CONTACT", raising=False)
+    monkeypatch.delenv("WEBSCRAPPER_MIN_FILL_RATE", raising=False)
+    monkeypatch.delenv("WEBSCRAPPER_MIN_RECORDS", raising=False)
 
 
 def serve_fixtures(monkeypatch: pytest.MonkeyPatch, seen_agents: list[str]) -> None:
@@ -95,6 +98,47 @@ def test_stores_into_data_dir_and_reextracts_offline(
     out, err = capsys.readouterr()
     assert len(out.splitlines()) == 40
     assert "40 records from 3 snapshots, 0 new" in err
+
+
+def test_degraded_run_exits_5_and_logs_the_reason(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    redesign = (FIXTURES / "redesign.html").read_text(encoding="utf-8")
+    use_transport(
+        monkeypatch,
+        lambda r: httpx.Response(
+            404 if r.url.path == "/robots.txt" else 200,
+            text=redesign if r.url.path == "/index.html" else "<html></html>",
+        ),
+    )
+    assert run.main([RECIPE, "--data-dir", "store"]) == 5
+    err = capsys.readouterr().err
+    assert "run degraded: 20 of 20 records dropped for missing a required field (price: 20)" in err
+
+    conn = sqlite3.connect(tmp_path / "store" / "scraper.db")
+    assert conn.execute("SELECT status FROM runs").fetchone() == ("degraded",)
+    (level, message) = conn.execute("SELECT level, message FROM logs").fetchone()
+    assert level == "warning" and message.startswith("run degraded: 20 of 20 records dropped")
+    conn.close()
+
+
+def test_threshold_from_dotenv_applies_and_bad_value_stops_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    agents: list[str] = []
+    serve_fixtures(monkeypatch, agents)
+
+    (tmp_path / ".env").write_text("WEBSCRAPPER_MIN_RECORDS=41\n")
+    assert run.main([RECIPE]) == 5
+    assert "only 40 records kept, minimum 41" in capsys.readouterr().err
+
+    monkeypatch.setenv("WEBSCRAPPER_MIN_RECORDS", "lots")
+    requests_before = len(agents)
+    assert run.main([RECIPE]) == 2
+    assert len(agents) == requests_before
+    assert "WEBSCRAPPER_MIN_RECORDS must be a whole number" in capsys.readouterr().err
 
 
 def test_missing_snapshot_dir_is_a_readable_error(

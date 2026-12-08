@@ -7,6 +7,7 @@ from webscrapper.db import connect, migrate
 from webscrapper.fetch import BlockedError
 from webscrapper.pipeline import reextract, run_recipe
 from webscrapper.recipe import Recipe, load_recipe
+from webscrapper.validate import Thresholds
 
 REPO = Path(__file__).parent.parent
 RECIPE_PATH = REPO / "recipes" / "books-toscrape.yaml"
@@ -99,10 +100,72 @@ def test_reextract_with_fixed_recipe_saves_the_new_records(
         update={"fields": {"title": books.fields["title"].model_copy(update={"css": "h4 a"})}}
     )
     first = run_recipe(db, broken, RECIPE_PATH, tmp_path, fake_fetch, now=clock)
-    assert first.saved == 1  # every title is None, so all 40 items hash the same
+    assert first.saved == 0  # every title is None, and title is required (D-018)
+    assert first.validation.status == "degraded"
     snapshots = tmp_path / "raw" / "books-toscrape" / "2026-12-08"
     fixed = reextract(db, books, RECIPE_PATH, tmp_path, snapshots, now=clock)
     assert fixed.saved == 40
+    assert fixed.validation.status == "ok"
+
+
+def test_healthy_run_is_ok_with_its_fill_rate_stored(
+    db: sqlite3.Connection, books: Recipe, tmp_path: Path
+) -> None:
+    result = run_recipe(db, books, RECIPE_PATH, tmp_path, fake_fetch, now=clock)
+    assert result.validation.status == "ok"
+    assert db.execute("SELECT status, fill_rate FROM runs").fetchone() == ("ok", 1.0)
+
+
+def test_redesigned_page_gives_a_degraded_run_that_saves_nothing(
+    db: sqlite3.Connection, books: Recipe, tmp_path: Path
+) -> None:
+    redesign = (FIXTURES / "redesign.html").read_text(encoding="utf-8")
+
+    def fetch(url: str) -> str:
+        return redesign if url == books.start_urls[0] else "<html></html>"
+
+    result = run_recipe(db, books, RECIPE_PATH, tmp_path, fetch, now=clock)
+    assert result.validation.status == "degraded"
+    assert "dropped for missing a required field (price: 20)" in result.validation.reason
+    assert db.execute("SELECT status, fill_rate, records_saved FROM runs").fetchone() == (
+        "degraded",
+        0.75,
+        0,
+    )
+    assert db.execute("SELECT status FROM jobs").fetchone() == ("done",)
+    assert count(db, "records") == 0
+    assert not (tmp_path / "exports").exists()
+    # The page is still snapshotted, so a fixed recipe can re-extract it later.
+    assert len(list((tmp_path / "raw" / "books-toscrape" / "2026-12-08").glob("*.html"))) == 2
+
+
+def test_per_source_override_relaxes_the_global_threshold(
+    db: sqlite3.Connection, books: Recipe, tmp_path: Path
+) -> None:
+    relaxed = Recipe.model_validate(
+        {**books.model_dump(exclude={"validation"}), "validate": {"min_records": 0}}
+    )
+    result = run_recipe(
+        db,
+        relaxed,
+        RECIPE_PATH,
+        tmp_path,
+        lambda url: "<html></html>",
+        now=clock,
+        thresholds=Thresholds(min_records=5),
+    )
+    assert result.validation.status == "ok"
+    strict = run_recipe(
+        db,
+        books,
+        RECIPE_PATH,
+        tmp_path,
+        lambda url: "<html></html>",
+        now=clock,
+        thresholds=Thresholds(min_records=5),
+    )
+    assert strict.validation.status == "degraded"
+    assert strict.validation.reason.startswith("no records")
 
 
 def test_blocked_run_is_failed_with_reason_and_saves_nothing(

@@ -16,15 +16,27 @@ from webscrapper.storage import (
     start_run,
     write_exports,
 )
+from webscrapper.validate import DEFAULTS, Thresholds, Validation, thresholds_for, validate
 
 
 @dataclass
 class RunResult:
     run_id: int
     pages: int
-    records: list[Record]
+    records: list[Record]  # everything extracted, including records validation dropped
     saved: int
     exports: list[Path]
+    validation: Validation
+
+
+def summary(result: RunResult, unit: str = "pages") -> tuple[str, str]:
+    """The (level, message) log line for a finished run; a degraded run's line gives the reason."""
+    v = result.validation
+    counts = f"{len(result.records)} records from {result.pages} {unit}, {result.saved} new"
+    if v.status == "degraded":
+        return "warning", f"run degraded: {v.reason}. {counts}"
+    rate = "" if v.fill_rate is None else f", fill rate {v.fill_rate:.0%}"
+    return "info", f"run ok: {counts}{rate}"
 
 
 def run_recipe(
@@ -35,6 +47,7 @@ def run_recipe(
     fetch: Callable[[str], str],
     now: Callable[[], str],
     max_pages: int = MAX_PAGES,
+    thresholds: Thresholds = DEFAULTS,
 ) -> RunResult:
     """Fetch the recipe's pages, snapshot them, and store and export the records.
 
@@ -42,7 +55,7 @@ def run_recipe(
     """
     source_id = ensure_source(conn, recipe, recipe_path)
     run_id = start_run(conn, source_id, now())
-    return execute_run(conn, recipe, data_dir, source_id, run_id, fetch, now, max_pages)
+    return execute_run(conn, recipe, data_dir, source_id, run_id, fetch, now, max_pages, thresholds)
 
 
 def execute_run(
@@ -54,13 +67,14 @@ def execute_run(
     fetch: Callable[[str], str],
     now: Callable[[], str],
     max_pages: int = MAX_PAGES,
+    thresholds: Thresholds = DEFAULTS,
 ) -> RunResult:
     """Do the work of a run that has already been started (by hand or by the worker)."""
     try:
         pages = fetch_pages(recipe, fetch, max_pages=max_pages, now=now)
         for seq, page in enumerate(pages, start=1):
             save_snapshot(data_dir, recipe.name, page, run_id, seq)
-        return _store(conn, recipe, data_dir, source_id, run_id, pages, len(pages), now)
+        return _store(conn, recipe, data_dir, source_id, run_id, pages, len(pages), now, thresholds)
     except Exception as e:
         finish_run(conn, run_id, "failed", 0, 0, now(), error=str(e))
         raise
@@ -73,6 +87,7 @@ def reextract(
     data_dir: Path,
     snapshot_dir: Path,
     now: Callable[[], str],
+    thresholds: Thresholds = DEFAULTS,
 ) -> RunResult:
     """Extract from saved snapshots instead of fetching; store and export as a normal run.
 
@@ -82,7 +97,7 @@ def reextract(
     source_id = ensure_source(conn, recipe, recipe_path)
     run_id = start_run(conn, source_id, now())
     try:
-        return _store(conn, recipe, data_dir, source_id, run_id, pages, 0, now)
+        return _store(conn, recipe, data_dir, source_id, run_id, pages, 0, now, thresholds)
     except Exception as e:
         finish_run(conn, run_id, "failed", 0, 0, now(), error=str(e))
         raise
@@ -97,11 +112,13 @@ def _store(
     pages: list[Page],
     pages_fetched: int,
     now: Callable[[], str],
+    thresholds: Thresholds,
 ) -> RunResult:
     records = extract_records(pages, recipe)
-    saved = save_records(conn, run_id, source_id, recipe.topic, records)
+    v = validate(records, recipe, thresholds_for(recipe, thresholds), len(pages))
+    saved = save_records(conn, run_id, source_id, recipe.topic, v.kept)
     exports: list[Path] = []
-    for date in sorted({r.fetched_at[:10] for r in records}):
+    for date in sorted({r.fetched_at[:10] for r in v.kept}):
         exports.extend(write_exports(conn, data_dir, source_id, date))
-    finish_run(conn, run_id, "ok", pages_fetched, saved, now())
-    return RunResult(run_id, len(pages), records, saved, exports)
+    finish_run(conn, run_id, v.status, pages_fetched, saved, now(), fill_rate=v.fill_rate)
+    return RunResult(run_id, len(pages), records, saved, exports, v)

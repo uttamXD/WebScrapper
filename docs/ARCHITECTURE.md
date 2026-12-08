@@ -38,9 +38,9 @@ flowchart TD
     ANA --> PAGES
 ```
 
-## Current state (M5)
+## Current state (M6)
 
-Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue and job loop, and the path from recipe to stored records, which can also be run by hand with `python -m webscrapper.run`. No dashboard yet.
+Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue and job loop, and the path from recipe to validated, stored records, which can also be run by hand with `python -m webscrapper.run`. Each run ends `ok`, `degraded` or `failed`, with `runs.fill_rate` set and a summary line in `logs`. No dashboard yet.
 
 | Module | Job |
 | --- | --- |
@@ -48,7 +48,8 @@ Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue
 | `fetch.py` | `Fetcher`: contact User-Agent, robots.txt, per-host rate limit, retries with backoff and `Retry-After`, blocks (403, challenge page, repeated 429) stop that host |
 | `extract.py` | `fetch_pages` (follow links, page cap) and `extract_records` |
 | `storage.py` | Records with deduplication by content hash, raw snapshots with `.json` sidecars, JSONL/CSV exports |
-| `pipeline.py` | One run: `run_recipe` (fetch) or `reextract` (from snapshots), with a `jobs` and `runs` row each |
+| `validate.py` | Drops records missing a `require` field; fill rate; ok or degraded against global thresholds (`.env`) or the recipe's `validate:` override, with a plain-language reason |
+| `pipeline.py` | One run: `run_recipe` (fetch) or `reextract` (from snapshots), then validate, store, export; a `jobs` and `runs` row each |
 | `jobs.py` | The queue in the `jobs` table: enqueue, atomic claim, retry or dead, pause on block, stuck-job recovery, heartbeat |
 | `worker.py` | Worker process: syncs sources from `recipes/`, APScheduler cron jobs that enqueue, loop that runs one job at a time and logs to `logs` |
 | `db.py` | WAL connection, transactions, numbered SQL migrations |

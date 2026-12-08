@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M5 done (queue, scheduler and worker: recipes run on their schedule, unattended), M6 next. No dashboard yet; read the worker's output or the `logs` table.
+**Status:** M6 done (validation: a site redesign gives a `degraded` run with the reason logged, not a silent success), M7 next. No dashboard yet; read the worker's output or the `logs` table.
 
 ## Quickstart
 
@@ -45,7 +45,7 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 ## Add a source
 
 1. Check the site's terms of service and robots.txt, and prefer an official API or feed if one exists.
-2. Create `recipes/<name>.yaml` (start URLs, item selector, fields, required fields, schedule, rate limit). Copy `recipes/books-toscrape.yaml` as a starting point. Each field has a CSS selector and `get: text`, `href` (made absolute) or `datetime` (ISO-8601). Unknown keys are errors, so typos are caught. Field names may not reuse the metadata column names (`id`, `run_id`, `source`, `topic`, `source_url`, `fetched_at`, `content_hash`).
+2. Create `recipes/<name>.yaml` (start URLs, item selector, fields, required fields, schedule, rate limit). Copy `recipes/books-toscrape.yaml` as a starting point. Each field has a CSS selector and `get: text`, `href` (made absolute) or `datetime` (ISO-8601). Unknown keys are errors, so typos are caught. Field names may not reuse the metadata column names (`id`, `run_id`, `source`, `topic`, `source_url`, `fetched_at`, `content_hash`). List in `require` the fields every record must have: a record missing one is not saved. If the source's optional fields are often empty, or it can legitimately return nothing, relax the checks for it with `validate: { min_fill_rate: 0.6, min_records: 0 }` (either key may be left out).
 3. Save a page as a fixture under `tests/fixtures/<name>/` and add a test.
 4. Try it once with `uv run python -m webscrapper.run recipes/<name>.yaml`.
 5. Restart the worker; it picks up the recipe and runs it on its `schedule`.
@@ -56,12 +56,18 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 2. Waits between requests to the same site according to `rate_limit.per_domain_rps` (or the site's `Crawl-delay`, if slower).
 3. Retries server errors, timeouts and HTTP 429 up to 3 times, waiting longer each time and honouring `Retry-After`.
 4. Stops requesting a site for the rest of the run on HTTP 403, a challenge page, or a 429 that will not go away. It never tries to get around a block.
+5. Validates the records, so a layout change cannot pass as a success. The run ends `ok`, `degraded` or `failed` (fetch or other error). It is `degraded` when:
+   - a record is missing a `require` field (that record is dropped, not saved or exported);
+   - the fill rate is under the minimum (default 0.8). Fill rate is the share of non-empty values among all records' recipe fields, counting every record extracted, including duplicates and dropped ones;
+   - fewer records than the minimum (default 1) were kept.
+
+   The reason goes to the `logs` table in plain words, for example `run degraded: 20 of 20 records dropped for missing a required field (price: 20); ...`. Raw pages are still saved, so after fixing the recipe you can re-extract them with `--from-snapshots`. Set the global minimums with `WEBSCRAPPER_MIN_FILL_RATE` and `WEBSCRAPPER_MIN_RECORDS` in `.env`; a recipe's `validate:` block overrides them for that source.
 
 ### The worker
 
-`python -m webscrapper.worker` loads every recipe in `recipes/` at startup, queues a job whenever a recipe's `schedule` (cron, local time) comes due, and runs one job at a time. Every step goes to the `logs` table and to the terminal. A failed job is retried after 5 and then 15 minutes, and is marked `dead` after the third failure. If a site blocks us, the job is `dead` and the source is paused until you resume it with `--enable`. If the worker is killed mid-run, the job is picked up again after 10 minutes (`--stuck-after`) when the worker next runs, without duplicating records. Restart the worker after adding or changing a recipe.
+`python -m webscrapper.worker` loads every recipe in `recipes/` at startup, queues a job whenever a recipe's `schedule` (cron, local time) comes due, and runs one job at a time. Every step goes to the `logs` table and to the terminal. A failed job is retried after 5 and then 15 minutes, and is marked `dead` after the third failure. If a site blocks us, the job is `dead` and the source is paused until you resume it with `--enable`. If the worker is killed mid-run, the job is picked up again after 10 minutes (`--stuck-after`) when the worker next runs, without duplicating records. A degraded run is not retried; its job is done and the reason is logged as a warning. Restart the worker after adding or changing a recipe.
 
-Exit codes of `python -m webscrapper.run`: `0` ok, `2` bad input (recipe, contact, snapshot folder), `3` blocked by the site, `4` fetch failed (retries used up, robots.txt, other HTTP error). Failed runs are recorded in the database with the reason.
+Exit codes of `python -m webscrapper.run`: `0` ok, `2` bad input (recipe, contact, threshold, snapshot folder), `3` blocked by the site, `4` fetch failed (retries used up, robots.txt, other HTTP error), `5` degraded (the run finished but failed validation). Failed and degraded runs are recorded in the database with the reason.
 
 ## Responsible use
 
@@ -89,7 +95,8 @@ WebScrapper/
     fetch.py       HTTP client with the User-Agent and contact; 403/429 stop the run
     extract.py     item and field extraction (selectolax), next-page following
     storage.py     records (deduplicated), raw snapshots, JSONL/CSV exports
-    pipeline.py    one run: fetch or re-extract, then store and export
+    validate.py    required fields, fill rate and thresholds: is a run ok or degraded
+    pipeline.py    one run: fetch or re-extract, validate, then store and export
     run.py         command line for one run
     jobs.py        the job queue: enqueue, claim, retry, dead, stuck-job recovery
     worker.py      the worker process: scheduler plus job loop and heartbeat
