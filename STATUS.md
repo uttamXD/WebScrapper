@@ -6,7 +6,7 @@
 
 - Last milestone completed: M7 Dashboard v0
 - Current milestone: M8 Remaining pages and basic analysis
-- State: not started; waiting for the user's "continue" (M7 is not committed yet; ask first)
+- State: not started; waiting for the user's "continue". M7 committed and pushed (`f2d8cea`)
 
 ## Next action
 
