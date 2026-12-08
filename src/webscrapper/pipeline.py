@@ -33,7 +33,6 @@ def run_recipe(
     recipe_path: Path,
     data_dir: Path,
     fetch: Callable[[str], str],
-    sleep: Callable[[float], None],
     now: Callable[[], str],
     max_pages: int = MAX_PAGES,
 ) -> RunResult:
@@ -44,7 +43,7 @@ def run_recipe(
     source_id = ensure_source(conn, recipe, recipe_path)
     run_id = start_run(conn, source_id, now())
     try:
-        pages = fetch_pages(recipe, fetch, max_pages=max_pages, sleep=sleep, now=now)
+        pages = fetch_pages(recipe, fetch, max_pages=max_pages, now=now)
         for seq, page in enumerate(pages, start=1):
             save_snapshot(data_dir, recipe.name, page, run_id, seq)
         return _store(conn, recipe, data_dir, source_id, run_id, pages, len(pages), now)

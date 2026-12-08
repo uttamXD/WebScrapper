@@ -38,15 +38,15 @@ flowchart TD
     ANA --> PAGES
 ```
 
-## Current state (M3)
+## Current state (M4)
 
 Built: the path from recipe to stored records, run by hand with `python -m webscrapper.run`. There is no scheduler, queue, worker or dashboard yet.
 
 | Module | Job |
 | --- | --- |
 | `recipe.py` | Load and validate `recipes/*.yaml` |
-| `fetch.py` | HTTP client with the contact User-Agent; 403/429 stop the run |
-| `extract.py` | `fetch_pages` (follow links, page cap, wait between requests) and `extract_records` |
+| `fetch.py` | `Fetcher`: contact User-Agent, robots.txt, per-host rate limit, retries with backoff and `Retry-After`, blocks (403, challenge page, repeated 429) stop that host |
+| `extract.py` | `fetch_pages` (follow links, page cap) and `extract_records` |
 | `storage.py` | Records with deduplication by content hash, raw snapshots with `.json` sidecars, JSONL/CSV exports |
 | `pipeline.py` | One run: `run_recipe` (fetch) or `reextract` (from snapshots), with a `jobs` and `runs` row each |
 | `db.py` | WAL connection, transactions, numbered SQL migrations |

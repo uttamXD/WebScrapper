@@ -1,6 +1,5 @@
 """Turn fetched HTML into records using a recipe's item and field selectors."""
 
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -68,22 +67,18 @@ def fetch_pages(
     recipe: Recipe,
     fetch: Callable[[str], str],
     max_pages: int = MAX_PAGES,
-    sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], str] = utc_now,
 ) -> list[Page]:
     """Fetch each start URL, follow next-page links, stop at max_pages in total.
 
-    Never fetches a URL twice. Waits 1 / per_domain_rps seconds between requests;
-    M4 replaces this with a per-domain token bucket.
+    Never fetches a URL twice. Spacing, robots.txt and retries are the fetch
+    function's job (fetch.Fetcher).
     """
-    interval = 1.0 / recipe.rate_limit.per_domain_rps
     pages: list[Page] = []
     seen: set[str] = set()
     for start in recipe.start_urls:
         url: str | None = start
         while url is not None and url not in seen and len(seen) < max_pages:
-            if seen:
-                sleep(interval)
             seen.add(url)
             html = fetch(url)
             pages.append(Page(url, html, now()))

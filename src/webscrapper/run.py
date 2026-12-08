@@ -1,5 +1,8 @@
 """Run one recipe once: fetch, store, export, and print its records as JSON lines.
 
+Exit codes: 0 ok, 2 bad input (recipe, contact, snapshot folder), 3 blocked by the site,
+4 fetch failed (retries exhausted, robots.txt disallows, other HTTP error).
+
 Usage:
     uv run python -m webscrapper.run recipes/books-toscrape.yaml
     uv run python -m webscrapper.run recipes/books-toscrape.yaml --from-snapshots DIR
@@ -11,11 +14,10 @@ import json
 import os
 import sqlite3
 import sys
-import time
 from pathlib import Path
 
 from webscrapper.db import connect, migrate, utc_now
-from webscrapper.fetch import BlockedError, make_client, user_agent
+from webscrapper.fetch import BlockedError, Fetcher, FetchError, user_agent
 from webscrapper.pipeline import RunResult, reextract, run_recipe
 from webscrapper.recipe import RecipeError, load_recipe
 
@@ -87,22 +89,20 @@ def main(argv: list[str] | None = None) -> int:
 
     conn = _open_db(args.data_dir)
     try:
-        with make_client(contact) as fetch:
-
-            def logging_fetch(url: str) -> str:
-                print(f"fetching {url}", file=sys.stderr)
-                return fetch(url)
-
-            result = run_recipe(
-                conn, recipe, args.recipe, args.data_dir, logging_fetch, time.sleep, utc_now
-            )
+        with Fetcher(contact, recipe.rate_limit.per_domain_rps, log=_say) as fetcher:
+            result = run_recipe(conn, recipe, args.recipe, args.data_dir, fetcher.fetch, utc_now)
     except BlockedError as e:
-        print(
-            f"blocked: {e}. Not retrying; check the source before running again.", file=sys.stderr
-        )
+        _say(f"blocked: {e}. Not retrying; check the source before running again.")
         return 3
+    except FetchError as e:
+        _say(f"failed: {e}. The run is recorded as failed.")
+        return 4
     _print_result(result, "pages")
     return 0
+
+
+def _say(message: str) -> None:
+    print(message, file=sys.stderr)
 
 
 def _open_db(data_dir: Path) -> sqlite3.Connection:

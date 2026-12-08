@@ -1,13 +1,13 @@
 import json
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 
 from webscrapper import run
-from webscrapper.fetch import make_client
+from webscrapper.fetch import Fetcher
 
 REPO = Path(__file__).parent.parent
 FIXTURES = Path(__file__).parent / "fixtures" / "books-toscrape"
@@ -32,13 +32,24 @@ def serve_fixtures(monkeypatch: pytest.MonkeyPatch, seen_agents: list[str]) -> N
         body = pages.get(request.url.path, "<html></html>")  # page 3 onward: no items, no next
         return httpx.Response(200, text=body)
 
-    @contextmanager
-    def fake_client(contact: str) -> Iterator[Callable[[str], str]]:
-        with make_client(contact, transport=httpx.MockTransport(handler)) as fetch:
-            yield fetch
+    use_transport(monkeypatch, handler)
 
-    monkeypatch.setattr(run, "make_client", fake_client)
-    monkeypatch.setattr(run.time, "sleep", lambda _: None)
+
+def use_transport(
+    monkeypatch: pytest.MonkeyPatch, handler: Callable[[httpx.Request], httpx.Response]
+) -> None:
+    """Make run.main build its Fetcher on a fake network that never sleeps."""
+
+    def factory(contact: str, per_domain_rps: float, **kwargs: Any) -> Fetcher:
+        return Fetcher(
+            contact,
+            per_domain_rps,
+            transport=httpx.MockTransport(handler),
+            sleep=lambda _: None,
+            **kwargs,
+        )
+
+    monkeypatch.setattr(run, "Fetcher", factory)
 
 
 def test_prints_one_json_line_per_record(
@@ -128,12 +139,39 @@ def test_block_stops_the_run_and_says_so(
 ) -> None:
     monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
 
-    @contextmanager
-    def blocked_client(contact: str) -> Iterator[Callable[[str], str]]:
-        transport = httpx.MockTransport(lambda r: httpx.Response(403))
-        with make_client(contact, transport=transport) as fetch:
-            yield fetch
-
-    monkeypatch.setattr(run, "make_client", blocked_client)
+    use_transport(
+        monkeypatch,
+        lambda r: httpx.Response(404 if r.url.path == "/robots.txt" else 403),
+    )
     assert run.main([RECIPE]) == 3
     assert "HTTP 403" in capsys.readouterr().err
+
+
+def test_failed_fetch_exits_4_and_marks_the_run_failed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    use_transport(
+        monkeypatch,
+        lambda r: httpx.Response(404 if r.url.path == "/robots.txt" else 503),
+    )
+    assert run.main([RECIPE]) == 4
+    err = capsys.readouterr().err
+    assert "retry 3/3" in err
+    assert "failed: " in err and "HTTP 503" in err
+
+
+def test_robots_disallow_exits_4_without_fetching_the_page(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        return httpx.Response(200, text="User-agent: *\nDisallow: /\n")
+
+    use_transport(monkeypatch, handler)
+    assert run.main([RECIPE]) == 4
+    assert paths == ["/robots.txt"]
+    assert "robots.txt" in capsys.readouterr().err

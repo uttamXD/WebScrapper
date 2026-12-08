@@ -47,12 +47,8 @@ def count(conn: sqlite3.Connection, table: str) -> int:
 def test_second_run_of_the_same_source_adds_no_rows(
     db: sqlite3.Connection, books: Recipe, tmp_path: Path
 ) -> None:
-    first = run_recipe(
-        db, books, RECIPE_PATH, tmp_path, fake_fetch, sleep=lambda _: None, now=clock
-    )
-    second = run_recipe(
-        db, books, RECIPE_PATH, tmp_path, fake_fetch, sleep=lambda _: None, now=clock
-    )
+    first = run_recipe(db, books, RECIPE_PATH, tmp_path, fake_fetch, now=clock)
+    second = run_recipe(db, books, RECIPE_PATH, tmp_path, fake_fetch, now=clock)
     assert (first.pages, len(first.records), first.saved) == (3, 40, 40)
     assert (second.pages, len(second.records), second.saved) == (3, 40, 0)
     assert count(db, "records") == 40
@@ -65,9 +61,7 @@ def test_second_run_of_the_same_source_adds_no_rows(
 def test_run_saves_raw_snapshots_and_exports(
     db: sqlite3.Connection, books: Recipe, tmp_path: Path
 ) -> None:
-    result = run_recipe(
-        db, books, RECIPE_PATH, tmp_path, fake_fetch, sleep=lambda _: None, now=clock
-    )
+    result = run_recipe(db, books, RECIPE_PATH, tmp_path, fake_fetch, now=clock)
     raw = tmp_path / "raw" / "books-toscrape" / "2026-12-08"
     assert len(list(raw.glob("*.html"))) == 3
     assert len(list(raw.glob("*.json"))) == 3
@@ -82,9 +76,7 @@ def test_run_saves_raw_snapshots_and_exports(
 def test_reextract_from_snapshots_gives_the_same_records_without_fetching(
     db: sqlite3.Connection, books: Recipe, tmp_path: Path
 ) -> None:
-    original = run_recipe(
-        db, books, RECIPE_PATH, tmp_path, fake_fetch, sleep=lambda _: None, now=clock
-    )
+    original = run_recipe(db, books, RECIPE_PATH, tmp_path, fake_fetch, now=clock)
     snapshots = tmp_path / "raw" / "books-toscrape" / "2026-12-08"
 
     again = reextract(db, books, RECIPE_PATH, tmp_path, snapshots, now=clock)
@@ -106,9 +98,7 @@ def test_reextract_with_fixed_recipe_saves_the_new_records(
     broken = books.model_copy(
         update={"fields": {"title": books.fields["title"].model_copy(update={"css": "h4 a"})}}
     )
-    first = run_recipe(
-        db, broken, RECIPE_PATH, tmp_path, fake_fetch, sleep=lambda _: None, now=clock
-    )
+    first = run_recipe(db, broken, RECIPE_PATH, tmp_path, fake_fetch, now=clock)
     assert first.saved == 1  # every title is None, so all 40 items hash the same
     snapshots = tmp_path / "raw" / "books-toscrape" / "2026-12-08"
     fixed = reextract(db, books, RECIPE_PATH, tmp_path, snapshots, now=clock)
@@ -122,7 +112,7 @@ def test_blocked_run_is_failed_with_reason_and_saves_nothing(
         raise BlockedError(f"{url} answered HTTP 403; stopping")
 
     with pytest.raises(BlockedError):
-        run_recipe(db, books, RECIPE_PATH, tmp_path, blocked, sleep=lambda _: None, now=clock)
+        run_recipe(db, books, RECIPE_PATH, tmp_path, blocked, now=clock)
     assert db.execute("SELECT status FROM runs").fetchall() == [("failed",)]
     (status, error) = db.execute("SELECT status, last_error FROM jobs").fetchone()
     assert status == "failed" and "HTTP 403" in error

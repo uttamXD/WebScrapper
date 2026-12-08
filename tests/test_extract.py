@@ -105,10 +105,6 @@ def test_href_missing_attribute_gives_none(tmp_path: Path) -> None:
     assert extract_items(html, "https://example.org/list/", recipe) == [{"link": None}]
 
 
-def no_sleep(_: float) -> None:
-    pass
-
-
 def fixed_now() -> str:
     return "2026-12-08T09:30:00Z"
 
@@ -121,7 +117,7 @@ def test_fetch_pages_follows_next_links_and_stamps_fetch_time(books: Recipe) -> 
         fetched.append(url)
         return pages[url]
 
-    result = fetch_pages(books, fetch, max_pages=2, sleep=no_sleep, now=fixed_now)
+    result = fetch_pages(books, fetch, max_pages=2, now=fixed_now)
     assert fetched == [PAGE1_URL, PAGE2_URL]
     assert [p.url for p in result] == [PAGE1_URL, PAGE2_URL]
     assert result[1].html == pages[PAGE2_URL]
@@ -136,7 +132,7 @@ def test_fetch_pages_stops_at_the_page_cap(books: Recipe) -> None:
         n = len(fetched)
         return f"<li class='next'><a href='/catalogue/page-{n + 1}.html'>next</a></li>"
 
-    fetch_pages(books, fetch, sleep=no_sleep)
+    fetch_pages(books, fetch)
     assert len(fetched) == MAX_PAGES
 
 
@@ -147,15 +143,8 @@ def test_fetch_pages_never_fetches_the_same_url_twice(books: Recipe) -> None:
         fetched.append(url)
         return "<li class='next'><a href='index.html'>next</a></li>"  # points back to itself
 
-    fetch_pages(books, fetch, sleep=no_sleep)
+    fetch_pages(books, fetch)
     assert fetched == [PAGE1_URL]
-
-
-def test_fetch_pages_waits_between_requests_per_rate_limit(books: Recipe) -> None:
-    pages = {PAGE1_URL: page("index.html"), PAGE2_URL: page("page-2.html")}
-    waits: list[float] = []
-    fetch_pages(books, pages.__getitem__, max_pages=2, sleep=waits.append)
-    assert waits == [2.0]  # 0.5 requests/second, one wait between two fetches
 
 
 def test_fetch_pages_without_follow_fetches_only_start_urls(tmp_path: Path) -> None:
@@ -166,7 +155,7 @@ def test_fetch_pages_without_follow_fetches_only_start_urls(tmp_path: Path) -> N
         fetched.append(url)
         return "<div class='item'><h2>x</h2></div><li class='next'><a href='p2'>n</a></li>"
 
-    fetch_pages(recipe, fetch, sleep=no_sleep)
+    fetch_pages(recipe, fetch)
     assert fetched == ["https://example.org/list/"]
 
 

@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M3 done (records stored in SQLite with metadata, raw snapshots, JSONL and CSV exports), M4 next.
+**Status:** M4 done (polite fetching: robots.txt, per-domain rate limit, retries with backoff, blocks stop the run), M5 next. You can run any recipe by hand; there is no scheduler or dashboard yet.
 
 ## Quickstart
 
@@ -46,6 +46,15 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 3. Save a page as a fixture under `tests/fixtures/<name>/` and add a test.
 4. Try it once with `uv run python -m webscrapper.run recipes/<name>.yaml`.
 5. The worker picks up the recipe on its next start (from M5).
+
+## What a run does
+
+1. Reads robots.txt for each site once; if it forbids a URL (or cannot be read because of a server error), the run fails without requesting it.
+2. Waits between requests to the same site according to `rate_limit.per_domain_rps` (or the site's `Crawl-delay`, if slower).
+3. Retries server errors, timeouts and HTTP 429 up to 3 times, waiting longer each time and honouring `Retry-After`.
+4. Stops requesting a site for the rest of the run on HTTP 403, a challenge page, or a 429 that will not go away. It never tries to get around a block.
+
+Exit codes of `python -m webscrapper.run`: `0` ok, `2` bad input (recipe, contact, snapshot folder), `3` blocked by the site, `4` fetch failed (retries used up, robots.txt, other HTTP error). Failed runs are recorded in the database with the reason.
 
 ## Responsible use
 
