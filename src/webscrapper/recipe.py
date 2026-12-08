@@ -12,6 +12,12 @@ class RecipeError(Exception):
     """A recipe file is missing, unreadable or invalid. The message names the file."""
 
 
+# Metadata column names in exports; a field may not reuse one (CSV has one header row).
+RESERVED_FIELD_NAMES = frozenset(
+    {"id", "run_id", "source", "topic", "source_url", "fetched_at", "content_hash"}
+)
+
+
 class _Strict(BaseModel):
     # Unknown keys are errors, so a typo such as "folow" is reported instead of ignored.
     model_config = ConfigDict(extra="forbid")
@@ -50,6 +56,14 @@ class Recipe(_Strict):
             if parts.scheme not in ("http", "https") or not parts.netloc:
                 raise ValueError(f"not an http(s) URL: {url!r}")
         return urls
+
+    @field_validator("fields")
+    @classmethod
+    def _no_reserved_names(cls, fields: dict[str, FieldSpec]) -> dict[str, FieldSpec]:
+        clash = sorted(RESERVED_FIELD_NAMES & fields.keys())
+        if clash:
+            raise ValueError(f"field names are reserved for metadata: {', '.join(clash)}")
+        return fields
 
     @model_validator(mode="after")
     def _require_known_fields(self) -> Self:

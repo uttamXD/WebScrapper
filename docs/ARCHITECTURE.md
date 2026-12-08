@@ -38,4 +38,25 @@ flowchart TD
     ANA --> PAGES
 ```
 
-Current state: nothing is built yet (M0). Code arrives from M1 onward.
+## Current state (M3)
+
+Built: the path from recipe to stored records, run by hand with `python -m webscrapper.run`. There is no scheduler, queue, worker or dashboard yet.
+
+| Module | Job |
+| --- | --- |
+| `recipe.py` | Load and validate `recipes/*.yaml` |
+| `fetch.py` | HTTP client with the contact User-Agent; 403/429 stop the run |
+| `extract.py` | `fetch_pages` (follow links, page cap, wait between requests) and `extract_records` |
+| `storage.py` | Records with deduplication by content hash, raw snapshots with `.json` sidecars, JSONL/CSV exports |
+| `pipeline.py` | One run: `run_recipe` (fetch) or `reextract` (from snapshots), with a `jobs` and `runs` row each |
+| `db.py` | WAL connection, transactions, numbered SQL migrations |
+
+Data directory (git-ignored, default `data/`):
+
+```text
+data/scraper.db
+data/raw/<source>/<date>/<sha256>.html      page as fetched
+data/raw/<source>/<date>/<sha256>.json      url, fetched_at, run_id, seq
+data/exports/<topic>/<source>-<date>.jsonl  records first saved on <date> (UTC), one JSON object each
+data/exports/<topic>/<source>-<date>.csv    same records, fields as columns, UTF-8 with BOM
+```

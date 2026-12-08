@@ -9,6 +9,7 @@ from urllib.parse import urljoin
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
 
+from webscrapper.db import utc_now
 from webscrapper.recipe import FieldSpec, Recipe, Selector
 
 # Hard cap on pages fetched per crawl, across all start URLs (T-005).
@@ -18,6 +19,7 @@ MAX_PAGES = 5
 @dataclass
 class Record:
     page_url: str
+    fetched_at: str
     fields: dict[str, str | None]
 
 
@@ -55,20 +57,28 @@ def next_page_url(html: str, page_url: str, follow: Selector) -> str | None:
     return urljoin(page_url, href.strip()) if href else None
 
 
-def crawl(
+@dataclass
+class Page:
+    url: str
+    html: str
+    fetched_at: str
+
+
+def fetch_pages(
     recipe: Recipe,
     fetch: Callable[[str], str],
     max_pages: int = MAX_PAGES,
     sleep: Callable[[float], None] = time.sleep,
-) -> list[Record]:
+    now: Callable[[], str] = utc_now,
+) -> list[Page]:
     """Fetch each start URL, follow next-page links, stop at max_pages in total.
 
-    Waits 1 / per_domain_rps seconds between requests. M4 replaces this with a
-    per-domain token bucket.
+    Never fetches a URL twice. Waits 1 / per_domain_rps seconds between requests;
+    M4 replaces this with a per-domain token bucket.
     """
     interval = 1.0 / recipe.rate_limit.per_domain_rps
+    pages: list[Page] = []
     seen: set[str] = set()
-    records: list[Record] = []
     for start in recipe.start_urls:
         url: str | None = start
         while url is not None and url not in seen and len(seen) < max_pages:
@@ -76,6 +86,14 @@ def crawl(
                 sleep(interval)
             seen.add(url)
             html = fetch(url)
-            records.extend(Record(url, fields) for fields in extract_items(html, url, recipe))
+            pages.append(Page(url, html, now()))
             url = next_page_url(html, url, recipe.follow) if recipe.follow else None
-    return records
+    return pages
+
+
+def extract_records(pages: list[Page], recipe: Recipe) -> list[Record]:
+    return [
+        Record(page.url, page.fetched_at, fields)
+        for page in pages
+        for fields in extract_items(page.html, page.url, recipe)
+    ]

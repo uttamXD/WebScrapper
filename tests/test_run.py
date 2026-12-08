@@ -60,8 +60,37 @@ def test_prints_one_json_line_per_record(
         "price": "£51.77",
         "availability": "In stock",
     }
-    assert "40 records from 3 pages" in err
+    assert "40 records from 3 pages, 40 new" in err
     assert agents and all("(+https://example.org/contact)" in a for a in agents)
+
+
+def test_stores_into_data_dir_and_reextracts_offline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    agents: list[str] = []
+    serve_fixtures(monkeypatch, agents)
+    assert run.main([RECIPE, "--data-dir", "store"]) == 0
+    assert (tmp_path / "store" / "scraper.db").is_file()
+    assert len(list((tmp_path / "store" / "exports" / "books").glob("books-toscrape-*.*"))) == 2
+    [snapshot_dir] = (tmp_path / "store" / "raw" / "books-toscrape").iterdir()
+    capsys.readouterr()
+
+    requests_before = len(agents)
+    monkeypatch.delenv("WEBSCRAPPER_CONTACT")
+    code = run.main([RECIPE, "--data-dir", "store", "--from-snapshots", str(snapshot_dir)])
+    assert code == 0
+    assert len(agents) == requests_before
+    out, err = capsys.readouterr()
+    assert len(out.splitlines()) == 40
+    assert "40 records from 3 snapshots, 0 new" in err
+
+
+def test_missing_snapshot_dir_is_a_readable_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run.main([RECIPE, "--from-snapshots", "no/such/dir"]) == 2
+    assert "no snapshots" in capsys.readouterr().err
 
 
 def test_contact_is_read_from_dotenv_file(

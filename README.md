@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M2 done (recipe loader; one static source runs and prints records), M3 next.
+**Status:** M3 done (records stored in SQLite with metadata, raw snapshots, JSONL and CSV exports), M4 next.
 
 ## Quickstart
 
@@ -22,8 +22,11 @@ uv run mypy src
 # one-time setup: put your contact (URL or mailto:) in .env; it goes in the User-Agent
 copy .env.example .env   # then fill in WEBSCRAPPER_CONTACT
 
-# run one recipe once and print its records as JSON lines (live requests, max 5 pages)
+# run one recipe once (live requests, max 5 pages): saves to data/, prints records as JSON lines
 uv run python -m webscrapper.run recipes/books-toscrape.yaml
+
+# re-extract from saved pages without fetching (e.g. after fixing a selector)
+uv run python -m webscrapper.run recipes/books-toscrape.yaml --from-snapshots data/raw/books-toscrape/<date>
 
 # run the worker (scheduler and fetcher)
 not yet (M5)
@@ -39,7 +42,7 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 ## Add a source
 
 1. Check the site's terms of service and robots.txt, and prefer an official API or feed if one exists.
-2. Create `recipes/<name>.yaml` (start URLs, item selector, fields, required fields, schedule, rate limit). Copy `recipes/books-toscrape.yaml` as a starting point. Each field has a CSS selector and `get: text`, `href` (made absolute) or `datetime` (ISO-8601). Unknown keys are errors, so typos are caught.
+2. Create `recipes/<name>.yaml` (start URLs, item selector, fields, required fields, schedule, rate limit). Copy `recipes/books-toscrape.yaml` as a starting point. Each field has a CSS selector and `get: text`, `href` (made absolute) or `datetime` (ISO-8601). Unknown keys are errors, so typos are caught. Field names may not reuse the metadata column names (`id`, `run_id`, `source`, `topic`, `source_url`, `fetched_at`, `content_hash`).
 3. Save a page as a fixture under `tests/fixtures/<name>/` and add a test.
 4. Try it once with `uv run python -m webscrapper.run recipes/<name>.yaml`.
 5. The worker picks up the recipe on its next start (from M5).
@@ -69,7 +72,10 @@ WebScrapper/
     recipe.py      recipe model and loader (Pydantic), with readable errors
     fetch.py       HTTP client with the User-Agent and contact; 403/429 stop the run
     extract.py     item and field extraction (selectolax), next-page following
-    run.py         run one recipe once and print records
+    storage.py     records (deduplicated), raw snapshots, JSONL/CSV exports
+    pipeline.py    one run: fetch or re-extract, then store and export
+    run.py         command line for one run
+  data/            git-ignored: scraper.db, raw/, exports/ (see docs/ARCHITECTURE.md)
   tests/
     fixtures/<source>/   saved pages; tests never touch the network
 ```

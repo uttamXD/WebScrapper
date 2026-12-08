@@ -2,10 +2,30 @@
 
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 _MIGRATION_NAME = re.compile(r"^(\d{4})_[\w-]+\.sql$")
+
+
+def utc_now() -> str:
+    """Current time in the stored timestamp format (T-001), e.g. 2026-12-08T09:30:00Z."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@contextmanager
+def transaction(conn: sqlite3.Connection, mode: str = "") -> Iterator[None]:
+    """BEGIN [mode] ... COMMIT, or ROLLBACK if the block raises."""
+    conn.execute(f"BEGIN {mode}".strip())
+    try:
+        yield
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
 
 
 def connect(path: Path | str) -> sqlite3.Connection:

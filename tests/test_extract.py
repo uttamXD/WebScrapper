@@ -2,7 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from webscrapper.extract import MAX_PAGES, crawl, extract_items, next_page_url
+from webscrapper.extract import (
+    MAX_PAGES,
+    Page,
+    extract_items,
+    extract_records,
+    fetch_pages,
+    next_page_url,
+)
 from webscrapper.recipe import Recipe, load_recipe
 
 REPO = Path(__file__).parent.parent
@@ -98,7 +105,15 @@ def test_href_missing_attribute_gives_none(tmp_path: Path) -> None:
     assert extract_items(html, "https://example.org/list/", recipe) == [{"link": None}]
 
 
-def test_crawl_follows_next_links_and_tags_each_record_with_its_page(books: Recipe) -> None:
+def no_sleep(_: float) -> None:
+    pass
+
+
+def fixed_now() -> str:
+    return "2026-12-08T09:30:00Z"
+
+
+def test_fetch_pages_follows_next_links_and_stamps_fetch_time(books: Recipe) -> None:
     pages = {PAGE1_URL: page("index.html"), PAGE2_URL: page("page-2.html")}
     fetched: list[str] = []
 
@@ -106,15 +121,14 @@ def test_crawl_follows_next_links_and_tags_each_record_with_its_page(books: Reci
         fetched.append(url)
         return pages[url]
 
-    records = crawl(books, fetch, max_pages=2, sleep=lambda _: None)
+    result = fetch_pages(books, fetch, max_pages=2, sleep=no_sleep, now=fixed_now)
     assert fetched == [PAGE1_URL, PAGE2_URL]
-    assert len(records) == 40
-    assert records[0].page_url == PAGE1_URL
-    assert records[-1].page_url == PAGE2_URL
-    assert records[-1].fields["price"] == "£33.63"
+    assert [p.url for p in result] == [PAGE1_URL, PAGE2_URL]
+    assert result[1].html == pages[PAGE2_URL]
+    assert all(p.fetched_at == "2026-12-08T09:30:00Z" for p in result)
 
 
-def test_crawl_stops_at_the_page_cap(books: Recipe) -> None:
+def test_fetch_pages_stops_at_the_page_cap(books: Recipe) -> None:
     fetched: list[str] = []
 
     def fetch(url: str) -> str:
@@ -122,29 +136,29 @@ def test_crawl_stops_at_the_page_cap(books: Recipe) -> None:
         n = len(fetched)
         return f"<li class='next'><a href='/catalogue/page-{n + 1}.html'>next</a></li>"
 
-    crawl(books, fetch, sleep=lambda _: None)
+    fetch_pages(books, fetch, sleep=no_sleep)
     assert len(fetched) == MAX_PAGES
 
 
-def test_crawl_never_fetches_the_same_url_twice(books: Recipe) -> None:
+def test_fetch_pages_never_fetches_the_same_url_twice(books: Recipe) -> None:
     fetched: list[str] = []
 
     def fetch(url: str) -> str:
         fetched.append(url)
         return "<li class='next'><a href='index.html'>next</a></li>"  # points back to itself
 
-    crawl(books, fetch, sleep=lambda _: None)
+    fetch_pages(books, fetch, sleep=no_sleep)
     assert fetched == [PAGE1_URL]
 
 
-def test_crawl_waits_between_requests_per_rate_limit(books: Recipe) -> None:
+def test_fetch_pages_waits_between_requests_per_rate_limit(books: Recipe) -> None:
     pages = {PAGE1_URL: page("index.html"), PAGE2_URL: page("page-2.html")}
     waits: list[float] = []
-    crawl(books, pages.__getitem__, max_pages=2, sleep=waits.append)
+    fetch_pages(books, pages.__getitem__, max_pages=2, sleep=waits.append)
     assert waits == [2.0]  # 0.5 requests/second, one wait between two fetches
 
 
-def test_crawl_without_follow_fetches_only_start_urls(tmp_path: Path) -> None:
+def test_fetch_pages_without_follow_fetches_only_start_urls(tmp_path: Path) -> None:
     recipe = recipe_from(tmp_path, "  title: { css: h2 }\n")
     fetched: list[str] = []
 
@@ -152,6 +166,17 @@ def test_crawl_without_follow_fetches_only_start_urls(tmp_path: Path) -> None:
         fetched.append(url)
         return "<div class='item'><h2>x</h2></div><li class='next'><a href='p2'>n</a></li>"
 
-    records = crawl(recipe, fetch, sleep=lambda _: None)
+    fetch_pages(recipe, fetch, sleep=no_sleep)
     assert fetched == ["https://example.org/list/"]
-    assert [r.fields for r in records] == [{"title": "x"}]
+
+
+def test_extract_records_tags_each_record_with_its_page_and_fetch_time(books: Recipe) -> None:
+    pages = [
+        Page(PAGE1_URL, page("index.html"), "2026-12-08T09:30:00Z"),
+        Page(PAGE2_URL, page("page-2.html"), "2026-12-08T09:30:02Z"),
+    ]
+    records = extract_records(pages, books)
+    assert len(records) == 40
+    assert (records[0].page_url, records[0].fetched_at) == (PAGE1_URL, "2026-12-08T09:30:00Z")
+    assert (records[-1].page_url, records[-1].fetched_at) == (PAGE2_URL, "2026-12-08T09:30:02Z")
+    assert records[-1].fields["price"] == "£33.63"

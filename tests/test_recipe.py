@@ -60,6 +60,7 @@ def test_get_defaults_to_text(tmp_path: Path) -> None:
         (lambda t: t + "rate_limit: { per_domain_rps: 0 }\n", "per_domain_rps"),
         (lambda t: t + "render: chrome\n", "render"),
         (lambda t: t + "folow: { css: a.next }\n", "folow"),
+        (lambda t: t.replace("  link:", "  source_url:"), "reserved"),
     ],
     ids=[
         "missing-item",
@@ -71,6 +72,7 @@ def test_get_defaults_to_text(tmp_path: Path) -> None:
         "zero-rate",
         "bad-render",
         "typo-key",
+        "reserved-field-name",
     ],
 )
 def test_invalid_recipe_names_the_problem_and_the_file(

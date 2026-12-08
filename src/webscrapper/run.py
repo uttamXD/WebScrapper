@@ -1,17 +1,22 @@
-"""Run one recipe once and print its records as JSON lines (M2; no storage yet).
+"""Run one recipe once: fetch, store, export, and print its records as JSON lines.
 
-Usage: uv run python -m webscrapper.run recipes/books-toscrape.yaml
+Usage:
+    uv run python -m webscrapper.run recipes/books-toscrape.yaml
+    uv run python -m webscrapper.run recipes/books-toscrape.yaml --from-snapshots DIR
+where DIR is a snapshot folder such as data/raw/books-toscrape/2026-12-08.
 """
 
 import argparse
 import json
 import os
+import sqlite3
 import sys
 import time
 from pathlib import Path
 
-from webscrapper.extract import MAX_PAGES, crawl
+from webscrapper.db import connect, migrate, utc_now
 from webscrapper.fetch import BlockedError, make_client, user_agent
+from webscrapper.pipeline import RunResult, reextract, run_recipe
 from webscrapper.recipe import RecipeError, load_recipe
 
 
@@ -27,46 +32,84 @@ def load_dotenv(path: Path = Path(".env")) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
 
 
+def _print_result(result: RunResult, unit: str) -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    for r in result.records:
+        print(json.dumps({"page_url": r.page_url, **r.fields}, ensure_ascii=False))
+    print(
+        f"{len(result.records)} records from {result.pages} {unit}, {result.saved} new"
+        f" (run {result.run_id})",
+        file=sys.stderr,
+    )
+    for path in result.exports:
+        print(f"export: {path}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="webscrapper.run", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="webscrapper.run", description="Run one recipe once.")
     parser.add_argument("recipe", type=Path, help="path to a recipe YAML file")
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path("data"),
+        help="where scraper.db, raw/ and exports/ live",
+    )
+    parser.add_argument(
+        "--from-snapshots",
+        type=Path,
+        metavar="DIR",
+        help="re-extract from saved snapshots in DIR instead of fetching",
+    )
     args = parser.parse_args(argv)
 
-    load_dotenv()
-    contact = os.environ.get("WEBSCRAPPER_CONTACT", "").strip()
-    if not contact:
-        print("error: set WEBSCRAPPER_CONTACT in .env (see .env.example)", file=sys.stderr)
-        return 2
     try:
         recipe = load_recipe(args.recipe)
     except RecipeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
+    if args.from_snapshots is not None:
+        if not any(args.from_snapshots.glob("*.json")):
+            print(f"error: no snapshots in {args.from_snapshots}", file=sys.stderr)
+            return 2
+        conn = _open_db(args.data_dir)
+        result = reextract(conn, recipe, args.recipe, args.data_dir, args.from_snapshots, utc_now)
+        _print_result(result, "snapshots")
+        return 0
+
+    load_dotenv()
+    contact = os.environ.get("WEBSCRAPPER_CONTACT", "").strip()
+    if not contact:
+        print("error: set WEBSCRAPPER_CONTACT in .env (see .env.example)", file=sys.stderr)
+        return 2
     print(f"User-Agent: {user_agent(contact)}", file=sys.stderr)
-    pages = 0
+
+    conn = _open_db(args.data_dir)
     try:
         with make_client(contact) as fetch:
 
-            def counting_fetch(url: str) -> str:
-                nonlocal pages
-                pages += 1
+            def logging_fetch(url: str) -> str:
                 print(f"fetching {url}", file=sys.stderr)
                 return fetch(url)
 
-            records = crawl(recipe, counting_fetch, max_pages=MAX_PAGES, sleep=time.sleep)
+            result = run_recipe(
+                conn, recipe, args.recipe, args.data_dir, logging_fetch, time.sleep, utc_now
+            )
     except BlockedError as e:
         print(
             f"blocked: {e}. Not retrying; check the source before running again.", file=sys.stderr
         )
         return 3
-
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="backslashreplace")
-    for record in records:
-        print(json.dumps({"page_url": record.page_url, **record.fields}, ensure_ascii=False))
-    print(f"{len(records)} records from {pages} pages", file=sys.stderr)
+    _print_result(result, "pages")
     return 0
+
+
+def _open_db(data_dir: Path) -> sqlite3.Connection:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    conn = connect(data_dir / "scraper.db")
+    migrate(conn)
+    return conn
 
 
 if __name__ == "__main__":
