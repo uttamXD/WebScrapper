@@ -38,9 +38,9 @@ flowchart TD
     ANA --> PAGES
 ```
 
-## Current state (M6)
+## Current state (M7)
 
-Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue and job loop, and the path from recipe to validated, stored records, which can also be run by hand with `python -m webscrapper.run`. Each run ends `ok`, `degraded` or `failed`, with `runs.fill_rate` set and a summary line in `logs`. No dashboard yet.
+Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue and job loop, and the path from recipe to validated, stored records, which can also be run by hand with `python -m webscrapper.run`. Each run ends `ok`, `degraded` or `failed`, with `runs.fill_rate` set and a summary line in `logs`. The dashboard process (`python -m webscrapper.dashboard`, 127.0.0.1:8765) has two of its five pages, Jobs and logs and System status; it opens SQLite read-only (`mode=ro`) on each request and has GET routes only. Run-now and pause (M8) are not built yet.
 
 | Module | Job |
 | --- | --- |
@@ -53,6 +53,8 @@ Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue
 | `jobs.py` | The queue in the `jobs` table: enqueue, atomic claim, retry or dead, pause on block, stuck-job recovery, heartbeat |
 | `worker.py` | Worker process: syncs sources from `recipes/`, APScheduler cron jobs that enqueue, loop that runs one job at a time and logs to `logs` |
 | `db.py` | WAL connection, transactions, numbered SQL migrations |
+| `dashboard/app.py` | FastAPI app: `/` Jobs and logs, `/status` System status, `/static` (vendored htmx); read-only connection; htmx requests get the page body only |
+| `dashboard/queries.py` | The read queries behind the pages (recent runs, log tail, worker heartbeat, queue depth, sizes) and display formatting |
 
 Data directory (git-ignored, default `data/`):
 

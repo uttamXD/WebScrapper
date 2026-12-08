@@ -5,10 +5,13 @@ description = "Self-hosted, recipe-driven scraper for user-approved sources, wit
 requires-python = ">=3.12"
 dependencies = [
     "apscheduler>=3.10,<4",
+    "fastapi>=0.165.2",
     "httpx>=0.29.0",
+    "jinja2>=3.1.6",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
     "selectolax>=1.0.2",
+    "uvicorn>=0.56.0",
 ]
 
 [build-system]

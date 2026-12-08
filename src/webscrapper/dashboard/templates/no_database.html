@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}No database{% endblock %}
+{% block body %}
+<h1>No database yet</h1>
+<p>There is no database at <code>{{ db_path }}</code>. Start the worker (<code>uv run python -m webscrapper.worker</code>) or run a recipe once, then reload this page. If your data is elsewhere, start the dashboard with <code>--data-dir</code>.</p>
+{% endblock %}

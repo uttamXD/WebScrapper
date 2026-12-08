@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} - WebScrapper</title>
+<style>
+body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: #1f2328; background: #fff; }
+nav { display: flex; gap: 1.25rem; align-items: baseline; padding: .6rem 1rem; border-bottom: 1px solid #d0d7de; }
+nav a { color: #0550ae; text-decoration: none; }
+nav a[aria-current] { font-weight: 600; color: #1f2328; }
+main { padding: .5rem 1rem 2rem; max-width: 80rem; }
+h1 { font-size: 1.25rem; margin: .5rem 0; }
+h2 { font-size: 1rem; margin: 1.5rem 0 .4rem; }
+.meta { color: #59636e; margin: 0 0 .75rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .25rem .5rem; border-bottom: 1px solid #eaeef2; vertical-align: top; }
+th { font-weight: 600; background: #f6f8fa; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.msg { max-width: 40rem; overflow-wrap: anywhere; }
+.nowrap { white-space: nowrap; }
+.badge { padding: 0 .4rem; border-radius: .6rem; font-size: 12px; background: #eaeef2; }
+.badge.failed, .badge.error, .badge.stopped, .badge.dead { background: #ffebe9; color: #a40e26; }
+.badge.degraded, .badge.warning, .badge.busy { background: #fff8c5; color: #7d4e00; }
+.badge.ok, .badge.alive { background: #dafbe1; color: #116329; }
+dl { display: grid; grid-template-columns: max-content auto; gap: .25rem 1rem; margin: 0; }
+dt { color: #59636e; }
+dd { margin: 0; }
+</style>
+<script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+<nav>
+  <strong>WebScrapper</strong>
+  <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Jobs and logs</a>
+  <a href="/status"{% if request.url.path == "/status" %} aria-current="page"{% endif %}>System status</a>
+</nav>
+<main hx-get="{{ request.url.path }}" hx-trigger="every 10s" hx-swap="innerHTML">
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

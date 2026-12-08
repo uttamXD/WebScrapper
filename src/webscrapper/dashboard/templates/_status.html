@@ -1,0 +1,27 @@
+<h1>System status</h1>
+<p class="meta">Times in UTC. Updated {{ now }}; refreshes every 10 s.</p>
+<h2>Worker <span class="badge {{ worker.state }}">{{ worker.state }}</span></h2>
+<p>{{ worker.summary }}</p>
+{% if worker.pid is not none %}
+<dl>
+  <dt>Process</dt><dd>pid {{ worker.pid }}, started {{ worker.started }}</dd>
+  <dt>Last heartbeat</dt><dd>{{ worker.heartbeat }} ({{ worker.heartbeat_age }})</dd>
+</dl>
+{% endif %}
+<h2>Queue</h2>
+<table>
+<thead><tr><th>Jobs</th><th class="num">Count</th></tr></thead>
+<tbody>
+<tr><td>Queued</td><td class="num" id="queue-queued">{{ queue.queued }}</td></tr>
+<tr><td>Failed, waiting to retry</td><td class="num" id="queue-retry">{{ queue.retry }}</td></tr>
+<tr><td>Running</td><td class="num" id="queue-running">{{ queue.running }}</td></tr>
+<tr><td>Dead (gave up, or paused after a block)</td><td class="num" id="queue-dead">{{ queue.dead }}</td></tr>
+</tbody>
+</table>
+<h2>Storage</h2>
+<table>
+<tbody>
+<tr><td>Database ({{ db_path }}, with WAL)</td><td class="num" id="db-size">{{ db_size }}</td></tr>
+<tr><td>Free disk space</td><td class="num" id="disk-free">{{ disk_free }}</td></tr>
+</tbody>
+</table>

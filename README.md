@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M6 done (validation: a site redesign gives a `degraded` run with the reason logged, not a silent success), M7 next. No dashboard yet; read the worker's output or the `logs` table.
+**Status:** M7 done (dashboard v0: Jobs and logs, System status), M8 next (the other three dashboard pages and basic analysis).
 
 ## Quickstart
 
@@ -34,8 +34,11 @@ uv run python -m webscrapper.worker
 # a site blocked us and the source was paused: after checking the site, resume it
 uv run python -m webscrapper.worker --enable books-toscrape
 
-# run the dashboard
-not yet (M7)
+# run the dashboard (in a second terminal), then open http://127.0.0.1:8765
+uv run python -m webscrapper.dashboard
+
+# check the dashboard pages against the performance budget (D-009)
+uv run python scripts/measure_dashboard.py
 ```
 
 ## How it works
@@ -69,6 +72,13 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 
 Exit codes of `python -m webscrapper.run`: `0` ok, `2` bad input (recipe, contact, threshold, snapshot folder), `3` blocked by the site, `4` fetch failed (retries used up, robots.txt, other HTTP error), `5` degraded (the run finished but failed validation). Failed and degraded runs are recorded in the database with the reason.
 
+## Read the dashboard
+
+`python -m webscrapper.dashboard` serves the dashboard at http://127.0.0.1:8765 (`--port` to change the port, `--data-dir` if your data is not in `data/`). It is reachable from this computer only and has no login. It only reads the database, so it is safe to leave open while the worker runs; pages refresh every 10 seconds. Times are UTC.
+
+- **Jobs and logs** (`/`): the last 50 runs, failed and degraded first, with status, start time, duration, pages, new records, fill rate and the run's last log line (for a degraded run, the reason). Below them, the last 50 log lines.
+- **System status** (`/status`): whether the worker is alive (from its heartbeat; the heartbeat pauses while a job runs), the queue by status, the database size and the free disk space.
+
 ## Responsible use
 
 This tool sends requests to other people's websites. Only scrape sources you are allowed to, respect robots.txt and terms of service, keep rates low, identify the crawler with a real contact address, and stop if a site blocks you.
@@ -100,6 +110,10 @@ WebScrapper/
     run.py         command line for one run
     jobs.py        the job queue: enqueue, claim, retry, dead, stuck-job recovery
     worker.py      the worker process: scheduler plus job loop and heartbeat
+    dashboard/     the dashboard process: app.py (routes, read-only DB), queries.py,
+                   templates/ (Jinja2), static/ (vendored htmx)
+  scripts/
+    measure_dashboard.py   page weight and response time against the D-009 budget
   data/            git-ignored: scraper.db, raw/, exports/ (see docs/ARCHITECTURE.md)
   tests/
     fixtures/<source>/   saved pages; tests never touch the network

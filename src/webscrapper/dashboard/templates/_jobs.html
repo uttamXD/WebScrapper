@@ -1,0 +1,23 @@
+<h1>Jobs and logs</h1>
+<p class="meta">Last {{ runs|length }} runs, failed and degraded first: {{ counts.failed }} failed, {{ counts.degraded }} degraded. Times in UTC. Updated {{ now }}; refreshes every 10 s.</p>
+<table>
+<thead><tr><th class="num">Run</th><th>Source</th><th>Status</th><th>Started</th><th>Duration</th><th class="num">Pages</th><th class="num">New records</th><th class="num">Fill</th><th>Last message</th></tr></thead>
+<tbody>
+{% for r in runs %}
+<tr id="run-{{ r.id }}"><td class="num">{{ r.id }}</td><td>{{ r.source }}</td><td><span class="badge {{ r.status }}">{{ r.status }}</span></td><td class="nowrap">{{ r.started }}</td><td class="nowrap">{{ r.duration }}</td><td class="num">{{ r.pages }}</td><td class="num">{{ r.saved }}</td><td class="num">{{ r.fill }}</td><td class="msg">{{ r.note }}</td></tr>
+{% else %}
+<tr><td colspan="9">No runs yet.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<h2>Log tail</h2>
+<table id="log-tail">
+<thead><tr><th>Time</th><th>Level</th><th class="num">Run</th><th>Message</th></tr></thead>
+<tbody>
+{% for l in logs %}
+<tr><td class="nowrap">{{ l.ts }}</td><td><span class="badge {{ l.level }}">{{ l.level }}</span></td><td class="num">{{ l.run_id if l.run_id is not none else "" }}</td><td class="msg">{{ l.message }}</td></tr>
+{% else %}
+<tr><td colspan="4">No log lines yet.</td></tr>
+{% endfor %}
+</tbody>
+</table>
