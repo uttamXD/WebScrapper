@@ -1,0 +1,94 @@
+"""Recipe model and loader: one YAML file in recipes/ describes one source."""
+
+from pathlib import Path
+from typing import Literal, Self
+from urllib.parse import urlparse
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+
+class RecipeError(Exception):
+    """A recipe file is missing, unreadable or invalid. The message names the file."""
+
+
+class _Strict(BaseModel):
+    # Unknown keys are errors, so a typo such as "folow" is reported instead of ignored.
+    model_config = ConfigDict(extra="forbid")
+
+
+class Selector(_Strict):
+    css: str = Field(min_length=1)
+
+
+class FieldSpec(_Strict):
+    css: str = Field(min_length=1)
+    get: Literal["text", "href", "datetime"] = "text"
+
+
+class RateLimit(_Strict):
+    per_domain_rps: float = Field(default=0.5, gt=0)
+
+
+class Recipe(_Strict):
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
+    topic: str = Field(min_length=1)
+    start_urls: list[str] = Field(min_length=1)
+    render: Literal["static", "browser"] = "static"
+    follow: Selector | None = None
+    item: Selector
+    fields: dict[str, FieldSpec] = Field(min_length=1)
+    require: list[str] = []
+    schedule: str | None = None
+    rate_limit: RateLimit = Field(default_factory=RateLimit)
+
+    @field_validator("start_urls")
+    @classmethod
+    def _http_urls(cls, urls: list[str]) -> list[str]:
+        for url in urls:
+            parts = urlparse(url)
+            if parts.scheme not in ("http", "https") or not parts.netloc:
+                raise ValueError(f"not an http(s) URL: {url!r}")
+        return urls
+
+    @model_validator(mode="after")
+    def _require_known_fields(self) -> Self:
+        unknown = [name for name in self.require if name not in self.fields]
+        if unknown:
+            raise ValueError(f"require lists fields that are not defined: {', '.join(unknown)}")
+        return self
+
+
+def _describe(err: ValidationError) -> str:
+    lines = []
+    for e in err.errors():
+        where = ".".join(str(part) for part in e["loc"])
+        msg = e["msg"].removeprefix("Value error, ")
+        lines.append(f"  {where}: {msg}" if where else f"  {msg}")
+    return "\n".join(lines)
+
+
+def load_recipe(path: Path) -> Recipe:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except OSError as e:
+        raise RecipeError(f"{path}: cannot read file: {e}") from e
+    except yaml.YAMLError as e:
+        raise RecipeError(f"{path}: not valid YAML:\n{e}") from e
+    if not isinstance(data, dict):
+        raise RecipeError(f"{path}: the top level must be a mapping of keys such as name, fields")
+    try:
+        return Recipe.model_validate(data)
+    except ValidationError as e:
+        raise RecipeError(f"{path}: invalid recipe:\n{_describe(e)}") from e
+
+
+def load_recipes(directory: Path) -> list[Recipe]:
+    """Load every *.yaml file in a directory, sorted by recipe name."""
+    recipes: dict[str, Recipe] = {}
+    for path in sorted(directory.glob("*.yaml")):
+        recipe = load_recipe(path)
+        if recipe.name in recipes:
+            raise RecipeError(f"{path}: duplicate recipe name '{recipe.name}'")
+        recipes[recipe.name] = recipe
+    return [recipes[name] for name in sorted(recipes)]

@@ -1,0 +1,110 @@
+import json
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import httpx
+import pytest
+
+from webscrapper import run
+from webscrapper.fetch import make_client
+
+REPO = Path(__file__).parent.parent
+FIXTURES = Path(__file__).parent / "fixtures" / "books-toscrape"
+RECIPE = str(REPO / "recipes" / "books-toscrape.yaml")
+
+
+@pytest.fixture(autouse=True)
+def no_dotenv(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Keep the developer's real .env out of the tests.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("WEBSCRAPPER_CONTACT", raising=False)
+
+
+def serve_fixtures(monkeypatch: pytest.MonkeyPatch, seen_agents: list[str]) -> None:
+    pages = {
+        "/index.html": (FIXTURES / "index.html").read_text(encoding="utf-8"),
+        "/catalogue/page-2.html": (FIXTURES / "page-2.html").read_text(encoding="utf-8"),
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_agents.append(request.headers["User-Agent"])
+        body = pages.get(request.url.path, "<html></html>")  # page 3 onward: no items, no next
+        return httpx.Response(200, text=body)
+
+    @contextmanager
+    def fake_client(contact: str) -> Iterator[Callable[[str], str]]:
+        with make_client(contact, transport=httpx.MockTransport(handler)) as fetch:
+            yield fetch
+
+    monkeypatch.setattr(run, "make_client", fake_client)
+    monkeypatch.setattr(run.time, "sleep", lambda _: None)
+
+
+def test_prints_one_json_line_per_record(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    agents: list[str] = []
+    serve_fixtures(monkeypatch, agents)
+
+    assert run.main([RECIPE]) == 0
+
+    out, err = capsys.readouterr()
+    lines = [json.loads(line) for line in out.splitlines()]
+    assert len(lines) == 40
+    assert lines[0] == {
+        "page_url": "https://books.toscrape.com/index.html",
+        "title": "A Light in the ...",
+        "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+        "price": "£51.77",
+        "availability": "In stock",
+    }
+    assert "40 records from 3 pages" in err
+    assert agents and all("(+https://example.org/contact)" in a for a in agents)
+
+
+def test_contact_is_read_from_dotenv_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / ".env").write_text('# comment\nWEBSCRAPPER_CONTACT="mailto:me@example.org"\n')
+    agents: list[str] = []
+    serve_fixtures(monkeypatch, agents)
+    assert run.main([RECIPE]) == 0
+    assert "(+mailto:me@example.org)" in agents[0]
+
+
+def test_missing_contact_stops_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    agents: list[str] = []
+    serve_fixtures(monkeypatch, agents)
+    assert run.main([RECIPE]) == 2
+    assert agents == []
+    assert "WEBSCRAPPER_CONTACT" in capsys.readouterr().err
+
+
+def test_invalid_recipe_exits_with_readable_message(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("name: bad\n")
+    assert run.main([str(bad)]) == 2
+    assert "bad.yaml: invalid recipe" in capsys.readouterr().err
+
+
+def test_block_stops_the_run_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+
+    @contextmanager
+    def blocked_client(contact: str) -> Iterator[Callable[[str], str]]:
+        transport = httpx.MockTransport(lambda r: httpx.Response(403))
+        with make_client(contact, transport=transport) as fetch:
+            yield fetch
+
+    monkeypatch.setattr(run, "make_client", blocked_client)
+    assert run.main([RECIPE]) == 3
+    assert "HTTP 403" in capsys.readouterr().err

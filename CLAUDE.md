@@ -24,6 +24,7 @@ Fill in each only after running it successfully. uv is installed per-user; if `u
 | Test | `uv run pytest` |
 | Lint | `uv run ruff check .` and `uv run ruff format --check .` |
 | Type check | `uv run mypy src` |
+| Run one recipe once (live) | `uv run python -m webscrapper.run recipes/<name>.yaml` |
 | Worker | not yet (M5) |
 | Dashboard | not yet (M7) |
 
