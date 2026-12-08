@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M0 done (repo scaffolded, no application code yet), M1 next.
+**Status:** M1 done (project skeleton and database schema), M2 next.
 
 ## Quickstart
 
@@ -11,11 +11,13 @@ Only commands that have been run successfully are listed here.
 Prerequisites: Python 3.12 or newer, git, and [uv](https://docs.astral.sh/uv/). uv was installed with `python -m pip install --user uv`; if `uv` is not recognized, add `%APPDATA%\Python\Python314\Scripts` to your PATH or use `python -m uv` instead.
 
 ```powershell
-# install
-not yet (M1)
+# install (creates .venv with the dev tools)
+uv sync
 
-# run the tests
-not yet (M1)
+# run the tests, lint and type check
+uv run pytest
+uv run ruff check .
+uv run mypy src
 
 # run the worker (scheduler and fetcher)
 not yet (M5)
@@ -48,10 +50,18 @@ WebScrapper/
   STATUS.md        where the build stands
   .gitignore
   .env.example     names of environment variables (no values)
+  pyproject.toml   package metadata and tool settings (pytest, ruff, mypy)
+  uv.lock          pinned dependency versions
   docs/
     ARCHITECTURE.md
     DECISIONS.md
+  src/webscrapper/
+    db.py          open SQLite in WAL mode; apply migrations
+    migrations/    numbered SQL files (0001_init.sql, ...), applied in order
+  tests/
 ```
+
+The database schema is changed only by adding a new numbered file to `src/webscrapper/migrations/`. The applied version is kept in SQLite's `PRAGMA user_version`.
 
 ## Docs
 

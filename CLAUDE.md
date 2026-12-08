@@ -20,10 +20,10 @@ Fill in each only after running it successfully. uv is installed per-user; if `u
 
 | Task | Command |
 | --- | --- |
-| Install | not yet (M1) |
-| Test | not yet (M1) |
-| Lint | not yet (M1) |
-| Type check | not yet (M1) |
+| Install | `uv sync` |
+| Test | `uv run pytest` |
+| Lint | `uv run ruff check .` and `uv run ruff format --check .` |
+| Type check | `uv run mypy src` |
 | Worker | not yet (M5) |
 | Dashboard | not yet (M7) |
 
