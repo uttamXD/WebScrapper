@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from webscrapper.extract import MAX_PAGES, Page, Record, extract_records, fetch_pages
+from webscrapper.extract import Page, Record, extract_records, fetch_pages
 from webscrapper.recipe import Recipe
 from webscrapper.storage import (
     ensure_source,
@@ -46,8 +46,9 @@ def run_recipe(
     data_dir: Path,
     fetch: Callable[[str], str],
     now: Callable[[], str],
-    max_pages: int = MAX_PAGES,
+    max_pages: int | None = None,
     thresholds: Thresholds = DEFAULTS,
+    log: Callable[[str], None] = lambda message: None,
 ) -> RunResult:
     """Fetch the recipe's pages, snapshot them, and store and export the records.
 
@@ -55,7 +56,9 @@ def run_recipe(
     """
     source_id = ensure_source(conn, recipe, recipe_path)
     run_id = start_run(conn, source_id, now())
-    return execute_run(conn, recipe, data_dir, source_id, run_id, fetch, now, max_pages, thresholds)
+    return execute_run(
+        conn, recipe, data_dir, source_id, run_id, fetch, now, max_pages, thresholds, log
+    )
 
 
 def execute_run(
@@ -66,12 +69,16 @@ def execute_run(
     run_id: int,
     fetch: Callable[[str], str],
     now: Callable[[], str],
-    max_pages: int = MAX_PAGES,
+    max_pages: int | None = None,
     thresholds: Thresholds = DEFAULTS,
+    log: Callable[[str], None] = lambda message: None,
 ) -> RunResult:
-    """Do the work of a run that has already been started (by hand or by the worker)."""
+    """Do the work of a run that has already been started (by hand or by the worker).
+
+    max_pages overrides the recipe's page limit; log receives notes such as skipped links.
+    """
     try:
-        pages = fetch_pages(recipe, fetch, max_pages=max_pages, now=now)
+        pages = fetch_pages(recipe, fetch, max_pages=max_pages, now=now, log=log)
         for seq, page in enumerate(pages, start=1):
             save_snapshot(data_dir, recipe.name, page, run_id, seq)
         return _store(conn, recipe, data_dir, source_id, run_id, pages, len(pages), now, thresholds)

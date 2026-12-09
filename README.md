@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, when you start a run, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M9 done (JavaScript sources through a headless browser), M9b next (detail pages and list fields, for trekking data), then M10 (trekking sources, alerts, packaging, backup).
+**Status:** M9b done (detail pages, a page limit per recipe and list fields, for trekking data); M10 next (trekking sources, alerts, packaging, backup).
 
 ## Quickstart
 
@@ -25,7 +25,8 @@ uv run playwright install chromium --only-shell
 # one-time setup: put your contact (URL or mailto:) in .env; it goes in the User-Agent
 copy .env.example .env   # then fill in WEBSCRAPPER_CONTACT
 
-# run one recipe once (live requests, max 5 pages): saves to data/, prints records as JSON lines
+# run one recipe once (live requests, up to its max_pages, 5 by default): saves to data/,
+# prints records as JSON lines
 uv run python -m webscrapper.run recipes/books-toscrape.yaml
 
 # re-extract from saved pages without fetching (e.g. after fixing a selector)
@@ -52,6 +53,7 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 
 1. Check the site's terms of service and robots.txt, and prefer an official API or feed if one exists.
 2. Create `recipes/<name>.yaml` (start URLs, item selector, fields, required fields, schedule, rate limit). Copy `recipes/books-toscrape.yaml` as a starting point. Each field has a CSS selector and `get: text`, `href` (made absolute) or `datetime` (ISO-8601). Unknown keys are errors, so typos are caught. Field names may not reuse the metadata column names (`id`, `run_id`, `source`, `topic`, `source_url`, `fetched_at`, `content_hash`). List in `require` the fields every record must have: a record missing one is not saved. If the source's optional fields are often empty, or it can legitimately return nothing, relax the checks for it with `validate: { min_fill_rate: 0.6, min_records: 0 }` (either key may be left out).
+   Pages: `follow` names the next-page link. When each item's data sits on its own page (a trek, a product), add `detail: { css: ... }` naming the links to those pages: each one is fetched, `item` and `fields` are applied there, and the list pages themselves give no records. Detail links to another site than the start URLs are skipped and logged. `max_pages` (default 5, at most 50) caps the pages per run, list and detail pages together. A field with `all: true` keeps every match in order as a list, for example itinerary stages; JSONL holds it as an array, CSV joins it with ` | `. See `tests/fixtures/wikivoyage-nepal-treks/recipe.yaml`.
    Set `render: browser` only if the data appears nowhere but the rendered page: first look in the page source and in the browser's Network tab (Fetch/XHR) for the data or a JSON endpoint. Browser recipes load each page in headless Chromium, one page at a time, with the same robots.txt check, rate limit and User-Agent; stylesheets, images and fonts are not downloaded. See `recipes/quotes-js.yaml`.
 3. Save a page as a fixture under `tests/fixtures/<name>/` and add a test.
 4. Try it once with `uv run python -m webscrapper.run recipes/<name>.yaml`.
@@ -113,7 +115,7 @@ WebScrapper/
     recipe.py      recipe model and loader (Pydantic), with readable errors
     fetch.py       polite fetching: User-Agent, robots.txt, rate limit, retries, blocks
     browser.py     shared headless Chromium for render: browser recipes (Playwright)
-    extract.py     item and field extraction (selectolax), next-page following
+    extract.py     item and field extraction (selectolax), next-page and detail-page following
     storage.py     records (deduplicated), raw snapshots, JSONL/CSV exports
     validate.py    required fields, fill rate and thresholds: is a run ok or degraded
     pipeline.py    one run: fetch or re-extract, validate, then store and export

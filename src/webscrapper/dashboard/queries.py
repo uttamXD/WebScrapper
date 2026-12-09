@@ -12,6 +12,7 @@ from urllib.parse import quote, urlparse
 
 from webscrapper.dashboard import analysis
 from webscrapper.recipe import RecipeError, load_recipe
+from webscrapper.storage import csv_cell
 
 RECENT_RUNS = 50
 LOG_TAIL = 50
@@ -326,9 +327,7 @@ def recent_records(
     )
     result = []
     for rid, source, t, url, fetched, fields in rows:
-        text = "; ".join(
-            f"{k}: {v}" for k, v in json.loads(fields).items() if v is not None and v != ""
-        )
+        text = "; ".join(f"{k}: {csv_cell(v)}" for k, v in json.loads(fields).items() if v)
         if len(text) > _SUMMARY_CHARS:
             text = text[: _SUMMARY_CHARS - 1] + "…"
         result.append(RecordRow(rid, source, t, url, show_time(fetched), text))

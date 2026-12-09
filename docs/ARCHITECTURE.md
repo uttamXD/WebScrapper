@@ -47,7 +47,7 @@ Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue
 | `recipe.py` | Load and validate `recipes/*.yaml` |
 | `fetch.py` | `Fetcher`: contact User-Agent, robots.txt, per-host rate limit, retries with backoff and `Retry-After`, blocks (403, challenge page, repeated 429) stop that host; with `render=`, pages are loaded by the browser instead of HTTP |
 | `browser.py` | `BrowserPool`: one headless Chromium per process (Playwright async API on its own thread), started on first use, at most 1 page open, heavy resources skipped, closed on stop |
-| `extract.py` | `fetch_pages` (follow links, page cap) and `extract_records` |
+| `extract.py` | `fetch_pages` (next-page and detail links, the recipe's page limit) and `extract_records` (from detail pages only when the recipe has `detail`) |
 | `storage.py` | Records with deduplication by content hash, raw snapshots with `.json` sidecars, JSONL/CSV exports |
 | `validate.py` | Drops records missing a `require` field; fill rate; ok or degraded against global thresholds (`.env`) or the recipe's `validate:` override, with a plain-language reason |
 | `pipeline.py` | One run: `run_recipe` (fetch) or `reextract` (from snapshots), then validate, store, export; a `jobs` and `runs` row each |
@@ -63,7 +63,7 @@ Data directory (git-ignored, default `data/`):
 ```text
 data/scraper.db
 data/raw/<source>/<date>/<sha256>.html      page as fetched
-data/raw/<source>/<date>/<sha256>.json      url, fetched_at, run_id, seq
+data/raw/<source>/<date>/<sha256>.json      url, fetched_at, run_id, seq, kind (list or detail)
 data/exports/<topic>/<source>-<date>.jsonl  records first saved on <date> (UTC), one JSON object each
 data/exports/<topic>/<source>-<date>.csv    same records, fields as columns, UTF-8 with BOM
 ```

@@ -162,6 +162,7 @@ class Worker:
                     fetcher.fetch,
                     self.now,
                     thresholds=self.thresholds,
+                    log=lambda message: self.log(run_id, "info", message),
                 )
         except BlockedError as e:
             bury_blocked(self.conn, job, str(e))

@@ -138,6 +138,7 @@ def test_snapshot_is_saved_byte_for_byte_and_read_back(tmp_path: Path) -> None:
         "source": "demo",
         "run_id": 7,
         "seq": 1,
+        "kind": "list",
     }
 
 

@@ -116,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
                 fetcher.fetch,
                 utc_now,
                 thresholds=thresholds,
+                log=_say,
             )
     except BlockedError as e:
         _say(f"blocked: {e}. Not retrying; check the source before running again.")

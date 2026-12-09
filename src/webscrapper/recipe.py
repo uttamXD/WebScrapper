@@ -8,6 +8,11 @@ import yaml
 from apscheduler.triggers.cron import CronTrigger  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+# Pages fetched per run, list and detail pages together (T-005, T-026): `max_pages` in a
+# recipe, this default when it is left out, never more than the ceiling.
+DEFAULT_MAX_PAGES = 5
+MAX_PAGES_CEILING = 50
+
 
 class RecipeError(Exception):
     """A recipe file is missing, unreadable or invalid. The message names the file."""
@@ -31,6 +36,8 @@ class Selector(_Strict):
 class FieldSpec(_Strict):
     css: str = Field(min_length=1)
     get: Literal["text", "href", "datetime"] = "text"
+    # Keep every match, in page order, as a list (empty when nothing matches) (T-027).
+    all: bool = False
 
 
 class RateLimit(_Strict):
@@ -50,10 +57,14 @@ class Recipe(_Strict):
     start_urls: list[str] = Field(min_length=1)
     render: Literal["static", "browser"] = "static"
     follow: Selector | None = None
+    # Links on each list page to the items' own pages; when set, records come only from
+    # those pages (T-026).
+    detail: Selector | None = None
     item: Selector
     fields: dict[str, FieldSpec] = Field(min_length=1)
     require: list[str] = []
     schedule: str | None = None
+    max_pages: int = Field(default=DEFAULT_MAX_PAGES, ge=1, le=MAX_PAGES_CEILING)
     rate_limit: RateLimit = Field(default_factory=RateLimit)
     # Written `validate:` in YAML; the attribute has another name because BaseModel has a
     # validate() method.

@@ -1,0 +1,19 @@
+# Wikivoyage trek articles for Nepal (D-013), saved 2026-12-09 for M9b. Text is CC BY-SA 4.0.
+# Kept with the fixtures, not in recipes/, until the user approves live runs (M10).
+name: wikivoyage-nepal-treks
+topic: nepal-treks
+start_urls: ["https://en.wikivoyage.org/wiki/Trekking_in_Nepal"]
+# The trek named first in each list item of the Itineraries section (wiki links only).
+detail:
+  css: >-
+    section[aria-labelledby=Itineraries] li > a[rel="mw:WikiLink"]:first-child,
+    section[aria-labelledby=Itineraries] li > b:first-child > a[rel="mw:WikiLink"]
+item: { css: body }
+fields:
+  name: { css: .wpb-name }
+  summary: { css: 'section[data-mw-section-id="0"] > p:last-of-type' }
+  stages: { css: 'section[aria-labelledby=Walk] div[style*="display: table"] > div:first-child', all: true }
+  stops: { css: "section[aria-labelledby=Walk] .listing-name", all: true }
+require: [name]
+max_pages: 13 # the list page and its 12 treks
+rate_limit: { per_domain_rps: 0.5 }

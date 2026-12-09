@@ -4,17 +4,17 @@
 
 ## Where we are
 
-- Last milestone completed: M9 JavaScript source support
-- Current milestone: M9b Recipe features for detail pages (added 2026-12-09, D-019)
-- State: not started. M10's decisions are answered (D-011 manual runs, D-012 dashboard banner + Windows notification, D-013 Nepal trekking, hiking and cycling sources, open-licence first). Start M9b in a fresh session
+- Last milestone completed: M9b Recipe features for detail pages (2026-12-09; not yet committed)
+- Current milestone: M10 Hardening
+- State: not started. Its decisions are answered (D-011 manual runs, D-012 dashboard banner + Windows notification, D-013 Nepal trekking, hiking and cycling sources, open-licence first)
 
 ## Next action
 
-M9b, per the guide's Milestone Specs: ask the user to approve the hand check of Wikivoyage (robots.txt, terms, CC BY-SA licence) and which pages to use (for example the Nepal article's trekking list and two or three trek articles); save them as fixtures; then build test-first: follow each item's own page from a list page, a per-recipe page limit (default 5), and fields that return every match.
+M10, per the guide's Milestone Specs: ask the user to approve the three to five Nepal trekking, hiking or cycling sources (each site and page before its first request), starting with whether `tests/fixtures/wikivoyage-nepal-treks/recipe.yaml` may move to `recipes/` for live runs.
 
 ## Open questions for the user
 
-- Which Wikivoyage pages (or other open-licence or official pages) to use first; each needs approval before its first request.
+- M10 sources: which ones, and approval of each before its first request. Wikivoyage's hand check is done (guide note `04 - Source Recipes\Source - Wikivoyage Nepal Treks.md`).
 - Still open for review from M8: T-022 (Trends in plain SQL, no DuckDB) and T-023 (the dashboard inserts run-now/pause/resume request rows).
 - The guide's Dashboard Pages note and Build Order step 8 still say Trends uses DuckDB; changing them is the user's call.
 
@@ -46,13 +46,17 @@ none
 - Runs from before M8 have no `records_kept`; Trends lists them as uncounted runs.
 - Buttons on Schedules and quotas are carried out only while the worker runs, and only between jobs.
 - Tests print one warning: Starlette deprecates `httpx` for its TestClient in favour of `httpx2`. Harmless for now.
+- Text extraction joins element boundaries with a space, so a link followed by punctuation reads "Khumbu , Nepal ."; changing it would change the content hash of existing records.
+- Trends' word counts read only text values; list values (`all: true`) are not counted.
+- Only `detail` links are kept to the start URLs' hosts; `follow` (next-page) links are not checked that way.
 - `data/` holds the output of the 2026-12-08 and 2026-12-09 manual runs (schema now version 3); it is git-ignored and safe to delete.
 
 ## Last verified
 
 | Check | Command | Result | Date |
 | --- | --- | --- | --- |
-| Tests | `uv run pytest` | 235 passed (real-Chromium tests included) | 2026-12-09 |
+| Tests | `uv run pytest` | 250 passed (real-Chromium tests included) | 2026-12-09 |
+| Re-extract old snapshots (M9b) | `webscrapper.run recipes/books-toscrape.yaml --from-snapshots data/raw/books-toscrape/2026-12-08 --data-dir <scratch>` | run ok, 100 records from 5 snapshots, fill 100% | 2026-12-09 |
 | Lint | `uv run ruff check .`, `uv run ruff format --check .` | clean | 2026-12-09 |
 | Types | `uv run mypy src` | no issues in 17 files | 2026-12-09 |
 | Dashboard budget | `uv run python scripts/measure_dashboard.py` (and `--data-dir data`) | all within D-009 at M8: worst p95 39.4 ms seeded, 8.4 ms real | 2026-12-09 |

@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from webscrapper.extract import (
-    MAX_PAGES,
+    DEFAULT_MAX_PAGES,
     Page,
     extract_items,
     extract_records,
@@ -133,7 +133,7 @@ def test_fetch_pages_stops_at_the_page_cap(books: Recipe) -> None:
         return f"<li class='next'><a href='/catalogue/page-{n + 1}.html'>next</a></li>"
 
     fetch_pages(books, fetch)
-    assert len(fetched) == MAX_PAGES
+    assert len(fetched) == DEFAULT_MAX_PAGES
 
 
 def test_fetch_pages_never_fetches_the_same_url_twice(books: Recipe) -> None:

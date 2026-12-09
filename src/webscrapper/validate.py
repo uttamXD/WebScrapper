@@ -1,8 +1,8 @@
 """Check a run's records against its recipe and decide whether the run is ok or degraded (M6).
 
 Fill rate (T-018): of all records the run extracted (duplicates included, before any are
-dropped), the share of (record, recipe field) cells holding a non-empty value. None for a run
-with no records.
+dropped), the share of (record, recipe field) cells holding a non-empty value (an empty list
+counts as empty). None for a run with no records.
 
 A run is degraded (D-007, D-018) when any of these holds:
 - a record misses a `require` field: it is dropped (not saved) and the run is degraded
@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from webscrapper.extract import Record
+from webscrapper.extract import Record, Value
 from webscrapper.recipe import Recipe
 
 DEFAULT_MIN_FILL_RATE = 0.8
@@ -69,8 +69,9 @@ def thresholds_for(recipe: Recipe, base: Thresholds) -> Thresholds:
     )
 
 
-def _empty(value: str | None) -> bool:
-    return value is None or value == ""
+def _empty(value: Value) -> bool:
+    """None, "" and, for a field with `all: true`, an empty list (T-027)."""
+    return value is None or value == "" or value == []
 
 
 def fill_rate(records: list[Record], field_names: list[str]) -> float | None:

@@ -13,13 +13,22 @@ import sqlite3
 from pathlib import Path
 
 from webscrapper.db import transaction
-from webscrapper.extract import Page, Record
+from webscrapper.extract import Page, Record, Value
 from webscrapper.recipe import Recipe
 
 METADATA_COLUMNS = ["id", "run_id", "source", "topic", "source_url", "fetched_at", "content_hash"]
 
+# How a list value (a field with `all: true`) is written in one CSV cell (T-027).
+CSV_LIST_SEPARATOR = " | "
 
-def content_hash(fields: dict[str, str | None]) -> str:
+
+def csv_cell(value: Value) -> str:
+    if value is None:
+        return ""
+    return CSV_LIST_SEPARATOR.join(value) if isinstance(value, list) else value
+
+
+def content_hash(fields: dict[str, Value]) -> str:
     """SHA-256 of the fields as canonical JSON (sorted keys, no spaces, UTF-8) (T-008)."""
     canonical = json.dumps(fields, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -126,7 +135,8 @@ def save_snapshot(data_dir: Path, source: str, page: Page, run_id: int, seq: int
     """Write the page's HTML byte for byte, plus a JSON sidecar saying where it came from.
 
     The sidecar (T-009) records url, fetched_at, run and seq, so pages can be re-extracted
-    in their original order with relative links resolved correctly.
+    in their original order with relative links resolved correctly, and kind (list or
+    detail, T-026), so a detail recipe re-extracts only from detail pages.
     """
     data = page.html.encode("utf-8")
     directory = data_dir / "raw" / source / page.fetched_at[:10]
@@ -139,13 +149,17 @@ def save_snapshot(data_dir: Path, source: str, page: Page, run_id: int, seq: int
         "source": source,
         "run_id": run_id,
         "seq": seq,
+        "kind": page.kind,
     }
     path.with_suffix(".json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     return path
 
 
 def read_snapshots(directory: Path) -> list[Page]:
-    """Read snapshots back as pages, in the order they were fetched."""
+    """Read snapshots back as pages, in the order they were fetched.
+
+    A sidecar from before M9b has no kind; its page is a list page, as all pages were then.
+    """
     sidecars = sorted(directory.glob("*.json")) if directory.is_dir() else []
     if not sidecars:
         raise FileNotFoundError(f"no snapshots in {directory}")
@@ -154,7 +168,10 @@ def read_snapshots(directory: Path) -> list[Page]:
         meta = json.loads(sidecar.read_text(encoding="utf-8"))
         html = sidecar.with_suffix(".html").read_bytes().decode("utf-8")
         key = (meta["fetched_at"], meta["run_id"], meta["seq"])
-        found.append((key, Page(meta["url"], html, meta["fetched_at"])))
+        page = Page(meta["url"], html, meta["fetched_at"])
+        if meta.get("kind") == "detail":
+            page.kind = "detail"
+        found.append((key, page))
     found.sort(key=lambda item: item[0])
     return [page for _, page in found]
 
@@ -192,6 +209,5 @@ def write_exports(
         writer = csv.writer(f)
         writer.writerow(METADATA_COLUMNS + field_names)
         for meta, fields in records:
-            values = [fields.get(k) for k in field_names]
-            writer.writerow(list(meta.values()) + ["" if v is None else v for v in values])
+            writer.writerow(list(meta.values()) + [csv_cell(fields.get(k)) for k in field_names])
     return jsonl_path, csv_path
