@@ -5,22 +5,28 @@
 ## Where we are
 
 - Last milestone completed: M9 JavaScript source support
-- Current milestone: M10 Hardening
-- State: not started; waiting for the user's "continue". M9 committed and pushed
+- Current milestone: M9b Recipe features for detail pages (added 2026-12-09, D-019)
+- State: not started. M10's decisions are answered (D-011 manual runs, D-012 dashboard banner + Windows notification, D-013 Nepal trekking, hiking and cycling sources, open-licence first). Start M9b in a fresh session
 
 ## Next action
 
-Start M10: ask D-011 (hosting and service model), D-012 (alert channel) and D-013 (three to five approved sources of different shapes) in one batch, then add each source with a recipe, fixture and guide note.
+M9b, per the guide's Milestone Specs: ask the user to approve the hand check of Wikivoyage (robots.txt, terms, CC BY-SA licence) and which pages to use (for example the Nepal article's trekking list and two or three trek articles); save them as fixtures; then build test-first: follow each item's own page from a list page, a per-recipe page limit (default 5), and fields that return every match.
 
 ## Open questions for the user
 
-- M10 needs D-011, D-012 and D-013.
+- Which Wikivoyage pages (or other open-licence or official pages) to use first; each needs approval before its first request.
 - Still open for review from M8: T-022 (Trends in plain SQL, no DuckDB) and T-023 (the dashboard inserts run-now/pause/resume request rows).
 - The guide's Dashboard Pages note and Build Order step 8 still say Trends uses DuckDB; changing them is the user's call.
 
 ## Half-done work
 
 none
+
+## Planned for M10 (decided, not built)
+
+- D-011: remove `schedule` from the recipes (and update the worker tests that read it); one command that starts and stops the worker and dashboard together.
+- D-012: a banner on every dashboard page and a Windows notification (PowerShell, no install) for failed or degraded runs.
+- D-013: books-toscrape and quotes-js stay as test sources; the user decides at M10 whether they stay in `recipes/`.
 
 ## Known issues
 
@@ -33,7 +39,7 @@ none
 - Runs from before M6 have no `fill_rate` (NULL).
 - A browser page's own scripts and XHR requests are not checked against robots.txt or the rate limit; only the page loads are (T-025).
 - Headless Chromium lives in `%LOCALAPPDATA%\ms-playwright` (287 MB); `uv sync` does not install it, `uv run playwright install chromium --only-shell` does. Without it, browser recipes fail with that command in the error. Two tests are skipped when it is missing.
-- `recipes/quotes-js.yaml` is scheduled daily at 06:30 local time, so a running worker now scrapes quotes.toscrape.com/js too.
+- Until M10 removes them (D-011), both recipes still have a `schedule`, so a worker left running past 06:00 or 06:30 local time starts a run by itself.
 - The worker reads recipes only at startup; restart it after changing `recipes/`. Its heartbeat is not updated during a job, so the dashboard shows "busy" rather than "alive" during a long job.
 - The dashboard has not been looked at in a real browser by Claude (pages, the SVG chart and the buttons are checked through HTTP only); the htmx 10 s refresh is tested only by its server side (`HX-Request` returns the page body).
 - The first Data by topic view after the dashboard starts counts every record (about 210 ms on a year of data); later views count only new records. If the database is replaced by one with the same or a higher highest record id (an unusual restore), restart the dashboard so the counts and keyword cache start over.

@@ -2,7 +2,7 @@
 
 ## Mission
 
-Build and maintain v1 of WebScrapper: a self-hosted Python service that scrapes user-approved sources on a schedule using per-source YAML recipes, stores records with metadata in SQLite plus readable JSONL/CSV exports, runs basic analysis, and serves a minimal, fast dashboard. Nothing else.
+Build and maintain v1 of WebScrapper: a self-hosted Python service that scrapes user-approved sources when the user starts a run (manual runs, D-011) using per-source YAML recipes, stores records with metadata in SQLite plus readable JSONL/CSV exports, runs basic analysis, and serves a minimal, fast dashboard. Nothing else.
 
 ## The guide is the source of truth
 

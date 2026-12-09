@@ -1,8 +1,8 @@
 # WebScrapper
 
-A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
+A self-hosted service that scrapes topic-specific data from websites you approve, when you start a run, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M9 done (JavaScript sources through a headless browser), M10 next (real sources, alerts, packaging, backup).
+**Status:** M9 done (JavaScript sources through a headless browser), M9b next (detail pages and list fields, for trekking data), then M10 (trekking sources, alerts, packaging, backup).
 
 ## Quickstart
 
