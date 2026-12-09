@@ -38,14 +38,15 @@ flowchart TD
     ANA --> PAGES
 ```
 
-## Current state (M8)
+## Current state (M9)
 
-Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue and job loop, and the path from recipe to validated, stored records, which can also be run by hand with `python -m webscrapper.run`. Each run ends `ok`, `degraded` or `failed`, with `runs.fill_rate` and `runs.records_kept` set and a summary line in `logs`. The dashboard process (`python -m webscrapper.dashboard`, 127.0.0.1:8765) has all five pages. Pages open SQLite read-only (`mode=ro`) on each request. The one write is the run-now / pause / resume control: it inserts a row into `requests` through a connection that SQLite's authorizer limits to that insert, and the worker carries the request out between jobs. Not built yet: JavaScript sources (M9), alerts, packaging and backup (M10).
+Built: the worker process (`python -m webscrapper.worker`) with scheduler, queue and job loop, and the path from recipe to validated, stored records, which can also be run by hand with `python -m webscrapper.run`. Each run ends `ok`, `degraded` or `failed`, with `runs.fill_rate` and `runs.records_kept` set and a summary line in `logs`. The dashboard process (`python -m webscrapper.dashboard`, 127.0.0.1:8765) has all five pages. Pages open SQLite read-only (`mode=ro`) on each request. The one write is the run-now / pause / resume control: it inserts a row into `requests` through a connection that SQLite's authorizer limits to that insert, and the worker carries the request out between jobs. Recipes with `render: browser` load pages in one shared headless Chromium (Playwright), with the same robots.txt check, rate limit, User-Agent, retries and block handling as HTTP pages. Not built yet: alerts, packaging and backup (M10).
 
 | Module | Job |
 | --- | --- |
 | `recipe.py` | Load and validate `recipes/*.yaml` |
-| `fetch.py` | `Fetcher`: contact User-Agent, robots.txt, per-host rate limit, retries with backoff and `Retry-After`, blocks (403, challenge page, repeated 429) stop that host |
+| `fetch.py` | `Fetcher`: contact User-Agent, robots.txt, per-host rate limit, retries with backoff and `Retry-After`, blocks (403, challenge page, repeated 429) stop that host; with `render=`, pages are loaded by the browser instead of HTTP |
+| `browser.py` | `BrowserPool`: one headless Chromium per process (Playwright async API on its own thread), started on first use, at most 1 page open, heavy resources skipped, closed on stop |
 | `extract.py` | `fetch_pages` (follow links, page cap) and `extract_records` |
 | `storage.py` | Records with deduplication by content hash, raw snapshots with `.json` sidecars, JSONL/CSV exports |
 | `validate.py` | Drops records missing a `require` field; fill rate; ok or degraded against global thresholds (`.env`) or the recipe's `validate:` override, with a plain-language reason |

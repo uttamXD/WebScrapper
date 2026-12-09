@@ -24,9 +24,10 @@ Fill in each only after running it successfully. uv is installed per-user; if `u
 | Test | `uv run pytest` |
 | Lint | `uv run ruff check .` and `uv run ruff format --check .` |
 | Type check | `uv run mypy src` |
+| Install headless Chromium (for `render: browser`) | `uv run playwright install chromium --only-shell` |
 | Run one recipe once (live, saves to `data/`) | `uv run python -m webscrapper.run recipes/<name>.yaml` |
 | Re-extract from snapshots (offline) | `uv run python -m webscrapper.run recipes/<name>.yaml --from-snapshots data/raw/<name>/<date>` |
-| Worker | `uv run python -m webscrapper.worker` (Ctrl+C to stop; `--enable NAME` resumes a paused source) |
+| Worker | `uv run python -m webscrapper.worker` (Ctrl+C or Ctrl+Break to stop; `--enable NAME` resumes a paused source) |
 | Dashboard | `uv run python -m webscrapper.dashboard` (http://127.0.0.1:8765; reads only, except run-now/pause request rows; `--port`, `--data-dir`) |
 | Dashboard budget check (D-009) | `uv run python scripts/measure_dashboard.py` (add `--data-dir data` for the real database) |
 

@@ -15,8 +15,10 @@ import json
 import os
 import sqlite3
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
+from webscrapper.browser import BrowserPool, BrowserUnavailable
 from webscrapper.db import connect, migrate, utc_now
 from webscrapper.fetch import BlockedError, Fetcher, FetchError, user_agent
 from webscrapper.pipeline import RunResult, reextract, run_recipe, summary
@@ -99,7 +101,13 @@ def main(argv: list[str] | None = None) -> int:
 
     conn = _open_db(args.data_dir)
     try:
-        with Fetcher(contact, recipe.rate_limit.per_domain_rps, log=_say) as fetcher:
+        with ExitStack() as stack:
+            render = None
+            if recipe.render == "browser":
+                render = stack.enter_context(BrowserPool()).render
+            fetcher = stack.enter_context(
+                Fetcher(contact, recipe.rate_limit.per_domain_rps, log=_say, render=render)
+            )
             result = run_recipe(
                 conn,
                 recipe,
@@ -112,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     except BlockedError as e:
         _say(f"blocked: {e}. Not retrying; check the source before running again.")
         return 3
-    except FetchError as e:
+    except (FetchError, BrowserUnavailable) as e:
         _say(f"failed: {e}. The run is recorded as failed.")
         return 4
     return _finish(conn, result, "pages")

@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M8 done (all five dashboard pages, basic analysis, run-now and pause), M9 next (JavaScript sources).
+**Status:** M9 done (JavaScript sources through a headless browser), M10 next (real sources, alerts, packaging, backup).
 
 ## Quickstart
 
@@ -18,6 +18,9 @@ uv sync
 uv run pytest
 uv run ruff check .
 uv run mypy src
+
+# one-time setup for recipes with render: browser: download headless Chromium (~290 MB, per user)
+uv run playwright install chromium --only-shell
 
 # one-time setup: put your contact (URL or mailto:) in .env; it goes in the User-Agent
 copy .env.example .env   # then fill in WEBSCRAPPER_CONTACT
@@ -49,6 +52,7 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 
 1. Check the site's terms of service and robots.txt, and prefer an official API or feed if one exists.
 2. Create `recipes/<name>.yaml` (start URLs, item selector, fields, required fields, schedule, rate limit). Copy `recipes/books-toscrape.yaml` as a starting point. Each field has a CSS selector and `get: text`, `href` (made absolute) or `datetime` (ISO-8601). Unknown keys are errors, so typos are caught. Field names may not reuse the metadata column names (`id`, `run_id`, `source`, `topic`, `source_url`, `fetched_at`, `content_hash`). List in `require` the fields every record must have: a record missing one is not saved. If the source's optional fields are often empty, or it can legitimately return nothing, relax the checks for it with `validate: { min_fill_rate: 0.6, min_records: 0 }` (either key may be left out).
+   Set `render: browser` only if the data appears nowhere but the rendered page: first look in the page source and in the browser's Network tab (Fetch/XHR) for the data or a JSON endpoint. Browser recipes load each page in headless Chromium, one page at a time, with the same robots.txt check, rate limit and User-Agent; stylesheets, images and fonts are not downloaded. See `recipes/quotes-js.yaml`.
 3. Save a page as a fixture under `tests/fixtures/<name>/` and add a test.
 4. Try it once with `uv run python -m webscrapper.run recipes/<name>.yaml`.
 5. Restart the worker; it picks up the recipe and runs it on its `schedule`.
@@ -68,7 +72,7 @@ Two processes share one SQLite database. The worker schedules jobs, fetches page
 
 ### The worker
 
-`python -m webscrapper.worker` loads every recipe in `recipes/` at startup, queues a job whenever a recipe's `schedule` (cron, local time) comes due, and runs one job at a time. Every step goes to the `logs` table and to the terminal. A failed job is retried after 5 and then 15 minutes, and is marked `dead` after the third failure. If a site blocks us, the job is `dead` and the source is paused until you resume it with `--enable`. If the worker is killed mid-run, the job is picked up again after 10 minutes (`--stuck-after`) when the worker next runs, without duplicating records. A degraded run is not retried; its job is done and the reason is logged as a warning. Restart the worker after adding or changing a recipe.
+`python -m webscrapper.worker` loads every recipe in `recipes/` at startup, queues a job whenever a recipe's `schedule` (cron, local time) comes due, and runs one job at a time. Every step goes to the `logs` table and to the terminal. A failed job is retried after 5 and then 15 minutes, and is marked `dead` after the third failure. If a site blocks us, the job is `dead` and the source is paused until you resume it with `--enable`. Ctrl+Break (or a service manager's stop signal) stops it like Ctrl+C and closes the browser, if one was started. If the worker is killed mid-run, the job is picked up again after 10 minutes (`--stuck-after`) when the worker next runs, without duplicating records. A degraded run is not retried; its job is done and the reason is logged as a warning. Restart the worker after adding or changing a recipe.
 
 Exit codes of `python -m webscrapper.run`: `0` ok, `2` bad input (recipe, contact, threshold, snapshot folder), `3` blocked by the site, `4` fetch failed (retries used up, robots.txt, other HTTP error), `5` degraded (the run finished but failed validation). Failed and degraded runs are recorded in the database with the reason.
 
@@ -107,7 +111,8 @@ WebScrapper/
     db.py          open SQLite in WAL mode; apply migrations
     migrations/    numbered SQL files (0001_init.sql, ...), applied in order
     recipe.py      recipe model and loader (Pydantic), with readable errors
-    fetch.py       HTTP client with the User-Agent and contact; 403/429 stop the run
+    fetch.py       polite fetching: User-Agent, robots.txt, rate limit, retries, blocks
+    browser.py     shared headless Chromium for render: browser recipes (Playwright)
     extract.py     item and field extraction (selectolax), next-page following
     storage.py     records (deduplicated), raw snapshots, JSONL/CSV exports
     validate.py    required fields, fill rate and thresholds: is a run ok or degraded

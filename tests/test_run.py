@@ -219,3 +219,60 @@ def test_robots_disallow_exits_4_without_fetching_the_page(
     assert run.main([RECIPE]) == 4
     assert paths == ["/robots.txt"]
     assert "robots.txt" in capsys.readouterr().err
+
+
+class FakePool:
+    """Stands in for browser.BrowserPool: serves the rendered quotes page, records closing."""
+
+    instances: list["FakePool"] = []
+
+    def __init__(self) -> None:
+        self.rendered: list[tuple[str, str]] = []
+        self.closed = False
+        FakePool.instances.append(self)
+
+    def render(self, url: str, user_agent: str) -> httpx.Response:
+        self.rendered.append((url, user_agent))
+        quotes = Path(__file__).parent / "fixtures" / "quotes-js" / "rendered.html"
+        body = quotes.read_text(encoding="utf-8") if url.endswith("/js/") else "<html></html>"
+        return httpx.Response(200, text=body)
+
+    def __enter__(self) -> "FakePool":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.closed = True
+
+
+def test_browser_recipe_renders_pages_and_closes_the_browser(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    FakePool.instances = []
+    monkeypatch.setattr(run, "BrowserPool", FakePool)
+
+    def robots_only(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/robots.txt", "pages must go through the browser"
+        return httpx.Response(404)
+
+    use_transport(monkeypatch, robots_only)
+    assert run.main([str(REPO / "recipes" / "quotes-js.yaml")]) == 0
+    (pool,) = FakePool.instances
+    assert pool.closed
+    assert pool.rendered[0] == (
+        "https://quotes.toscrape.com/js/",
+        "WebScrapper/0.1.0 (+https://example.org/contact)",
+    )
+    _, err = capsys.readouterr()
+    assert "10 records from 2 pages, 10 new" in err
+
+
+def test_static_recipe_never_starts_a_browser(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WEBSCRAPPER_CONTACT", "https://example.org/contact")
+    FakePool.instances = []
+    monkeypatch.setattr(run, "BrowserPool", FakePool)
+    serve_fixtures(monkeypatch, [])
+    assert run.main([RECIPE]) == 0
+    assert FakePool.instances == []

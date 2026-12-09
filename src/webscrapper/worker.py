@@ -7,6 +7,7 @@ Usage:
 
 import argparse
 import os
+import signal
 import sqlite3
 import sys
 import time
@@ -17,8 +18,9 @@ from pathlib import Path
 from apscheduler.schedulers.background import BackgroundScheduler  # type: ignore[import-untyped]
 from apscheduler.triggers.cron import CronTrigger  # type: ignore[import-untyped]
 
+from webscrapper.browser import BrowserPool
 from webscrapper.db import connect, migrate, utc_now
-from webscrapper.fetch import BlockedError, Fetcher
+from webscrapper.fetch import BlockedError, Fetcher, Render
 from webscrapper.jobs import (
     MAX_ATTEMPTS,
     STUCK_AFTER_SECONDS,
@@ -40,11 +42,14 @@ from webscrapper.validate import DEFAULTS, Thresholds, global_thresholds
 
 POLL_SECONDS = 5.0
 
-FetcherFactory = Callable[[str, float, Callable[[str], None]], Fetcher]
+# (contact, per_domain_rps, log, render): render is the shared browser for `render: browser`.
+FetcherFactory = Callable[[str, float, Callable[[str], None], Render | None], Fetcher]
 
 
-def _default_fetcher(contact: str, per_domain_rps: float, log: Callable[[str], None]) -> Fetcher:
-    return Fetcher(contact, per_domain_rps, log=log)
+def _default_fetcher(
+    contact: str, per_domain_rps: float, log: Callable[[str], None], render: Render | None
+) -> Fetcher:
+    return Fetcher(contact, per_domain_rps, log=log, render=render)
 
 
 def _stderr(message: str) -> None:
@@ -66,8 +71,11 @@ class Worker:
         say: Callable[[str], None] = _stderr,
         stuck_after: float = STUCK_AFTER_SECONDS,
         thresholds: Thresholds = DEFAULTS,
+        browser: BrowserPool | None = None,
     ) -> None:
         self.conn = conn
+        # One browser for every `render: browser` job, started on first use (T-025).
+        self.browser = browser if browser is not None else BrowserPool()
         self.thresholds = thresholds
         self.recipes_dir = recipes_dir
         self.data_dir = data_dir
@@ -137,11 +145,13 @@ class Worker:
             self.log(run_id, "error", f"job dead: {reason}")
             return
         _, recipe = entry
+        render = self.browser.render if recipe.render == "browser" else None
         try:
             with self.fetcher_factory(
                 self.contact,
                 recipe.rate_limit.per_domain_rps,
                 lambda message: self.log(run_id, "info", message),
+                render,
             ) as fetcher:
                 result = execute_run(
                     self.conn,
@@ -174,6 +184,10 @@ class Worker:
                 self.log(run_id, "warning", f"run failed: {e}. Will retry at {run_after}")
         else:
             self.log(run_id, *summary(result))
+
+    def close(self) -> None:
+        """Stop the shared browser, if one was started, so no Chromium is left running."""
+        self.browser.close()
 
     def abandon_current(self, reason: str) -> None:
         """On shutdown mid-job: fail the run and put the job straight back in the queue."""
@@ -279,6 +293,15 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             c.close()
 
+    # Ctrl+Break (Windows) and SIGTERM stop the worker like Ctrl+C: the current job is
+    # requeued and the browser closed (T-025).
+    def stop(signum: int, frame: object) -> None:
+        raise KeyboardInterrupt
+
+    for name in ("SIGBREAK", "SIGTERM"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
+
     scheduler = build_scheduler(worker.recipes, enqueue_source)
     scheduler.start()
     for job in scheduler.get_jobs():
@@ -294,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
         worker.log(None, "info", "worker stopped")
     finally:
         scheduler.shutdown(wait=False)
+        worker.close()
     return 0
 
 

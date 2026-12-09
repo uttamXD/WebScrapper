@@ -47,6 +47,16 @@ class RobotsDisallowed(FetchError):
     """robots.txt forbids this URL, or could not be read, so we stay away."""
 
 
+class RenderError(Exception):
+    """The browser could not load a page (timeout, connection error); retried like a
+    network error."""
+
+
+# A browser page load for `render: browser` recipes (browser.BrowserPool.render): takes the
+# URL and the User-Agent, returns the status, the few headers that matter and the HTML.
+Render = Callable[[str, str], httpx.Response]
+
+
 def user_agent(contact: str) -> str:
     if not contact.strip():
         raise ValueError("WEBSCRAPPER_CONTACT is empty: set a real contact URL or email in .env")
@@ -94,11 +104,15 @@ class Fetcher:
         sleep: Callable[[float], None] = time.sleep,
         random: Callable[[], float] = _random.random,
         log: Callable[[str], None] = lambda message: None,
+        render: Render | None = None,
     ) -> None:
+        """render: load pages in a browser instead of over HTTP (robots.txt stays HTTP)."""
         if per_domain_rps <= 0:
             raise ValueError("per_domain_rps must be positive")
+        self._user_agent = user_agent(contact)
+        self._render = render
         self._client = httpx.Client(
-            headers={"User-Agent": user_agent(contact)},
+            headers={"User-Agent": self._user_agent},
             timeout=TIMEOUT_SECONDS,
             follow_redirects=True,
             transport=transport,
@@ -136,11 +150,15 @@ class Fetcher:
         attempt = 0
         while True:
             self._wait_turn(host)
-            self._log(f"fetching {url}")
             retry_after: float | None = None
             try:
-                response = self._client.get(url)
-            except httpx.TransportError as e:
+                if self._render is None:
+                    self._log(f"fetching {url}")
+                    response = self._client.get(url)
+                else:
+                    self._log(f"rendering {url} in the browser")
+                    response = self._render(url, self._user_agent)
+            except (httpx.TransportError, RenderError) as e:
                 problem = f"network error ({type(e).__name__}: {e})"
                 status = None
             else:

@@ -1,0 +1,17 @@
+# quotes.toscrape.com/js: a scraping sandbox whose quotes are written by JavaScript (D-010).
+# robots.txt returns 404 (no rules); the site is a practice sandbox by Zyte. The raw HTML holds
+# no quotes (they are in an inline script), and /js/ calls no JSON endpoint, so it needs the
+# browser. Checked 2026-12-09. Guide note: 04 - Source Recipes/Source - Quotes to Scrape JS.md
+name: quotes-js
+topic: quotes
+start_urls: ["https://quotes.toscrape.com/js/"]
+render: browser
+follow: { css: "li.next a" }
+item: { css: "div.quote" }
+fields:
+  text:   { css: "span.text", get: text }
+  author: { css: "small.author", get: text }
+  tags:   { css: "div.tags", get: text }   # "Tags: change deep-thoughts ..."
+require: [text, author]
+schedule: "30 6 * * *"
+rate_limit: { per_domain_rps: 0.5 }

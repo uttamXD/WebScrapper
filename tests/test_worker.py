@@ -11,7 +11,7 @@ import pytest
 from webscrapper import worker as worker_module
 from webscrapper.db import connect, migrate, shift
 from webscrapper.extract import Record
-from webscrapper.fetch import Fetcher
+from webscrapper.fetch import Fetcher, Render
 from webscrapper.jobs import MAX_ATTEMPTS, claim, enqueue
 from webscrapper.storage import save_records, start_run
 from webscrapper.worker import Worker, build_scheduler
@@ -67,13 +67,16 @@ def make_worker(
     handler: Handler = books_site,
     said: list[str] | None = None,
 ) -> Worker:
-    def factory(contact: str, per_domain_rps: float, log: Callable[[str], None]) -> Fetcher:
+    def factory(
+        contact: str, per_domain_rps: float, log: Callable[[str], None], render: Render | None
+    ) -> Fetcher:
         return Fetcher(
             contact,
             per_domain_rps,
             transport=httpx.MockTransport(handler),
             sleep=lambda _: None,
             log=log,
+            render=render,
         )
 
     w = Worker(
@@ -354,3 +357,54 @@ def test_pause_from_the_dashboard_stops_scheduled_runs(
     assert db.execute("SELECT enabled FROM sources").fetchone() == (0,)
     dashboard.post("/schedules/books-toscrape/resume")
     assert w.run_one() is True
+
+
+def test_browser_recipe_is_rendered_by_the_shared_browser(
+    db: sqlite3.Connection, recipes: Path, tmp_path: Path
+) -> None:
+    import asyncio
+
+    from webscrapper.browser import BrowserPool
+
+    shutil.copy(REPO / "recipes" / "quotes-js.yaml", recipes)
+    rendered = (Path(__file__).parent / "fixtures" / "quotes-js" / "rendered.html").read_text(
+        encoding="utf-8"
+    )
+    seen: list[str] = []
+    launches: list[int] = []
+
+    class Engine:
+        closed = False
+
+        async def render(self, url: str, user_agent: str) -> httpx.Response:
+            seen.append(url)
+            await asyncio.sleep(0)
+            return httpx.Response(200, text=rendered if url.endswith("/js/") else "<html/>")
+
+        async def close(self) -> None:
+            Engine.closed = True
+
+    async def launch() -> Engine:
+        launches.append(1)
+        return Engine()
+
+    def robots_only(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/robots.txt", "pages must go through the browser"
+        return httpx.Response(404)
+
+    clock = Clock()
+    w = make_worker(db, recipes, tmp_path, clock, handler=robots_only)
+    w.browser = BrowserPool(launch=launch)
+    (quotes_id,) = db.execute("SELECT id FROM sources WHERE name = 'quotes-js'").fetchone()
+    enqueue(db, quotes_id, T0)
+    assert w.run_one() is True
+    assert db.execute("SELECT status, pages_fetched, records_saved FROM runs").fetchall() == [
+        ("ok", 2, 10)
+    ]
+    assert seen[0] == "https://quotes.toscrape.com/js/"
+    enqueue(db, quotes_id, T0)  # a second job reuses the same browser
+    clock.advance(1)
+    assert w.run_one() is True
+    assert launches == [1]
+    w.close()
+    assert Engine.closed
