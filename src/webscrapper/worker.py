@@ -34,6 +34,7 @@ from webscrapper.jobs import (
     set_enabled,
     write_heartbeat,
 )
+from webscrapper.notify import windows_toast
 from webscrapper.pipeline import execute_run, summary
 from webscrapper.recipe import Recipe, RecipeError, load_recipes
 from webscrapper.run import load_dotenv
@@ -72,8 +73,11 @@ class Worker:
         stuck_after: float = STUCK_AFTER_SECONDS,
         thresholds: Thresholds = DEFAULTS,
         browser: BrowserPool | None = None,
+        notify: Callable[[str, str], object] = lambda title, text: None,
     ) -> None:
         self.conn = conn
+        # Called with (title, text) when a run is degraded or its job gives up (D-012).
+        self.notify = notify
         # One browser for every `render: browser` job, started on first use (T-025).
         self.browser = browser if browser is not None else BrowserPool()
         self.thresholds = thresholds
@@ -143,6 +147,7 @@ class Worker:
                 "UPDATE jobs SET status = 'dead', last_error = ? WHERE id = ?", (reason, job.id)
             )
             self.log(run_id, "error", f"job dead: {reason}")
+            self.alert(name, "failed", reason)
             return
         _, recipe = entry
         render = self.browser.render if recipe.render == "browser" else None
@@ -172,19 +177,31 @@ class Worker:
                 f"blocked: {e}. Source {name} is paused; check the site, then resume it with:"
                 f" python -m webscrapper.worker --enable {name}",
             )
+            self.alert(name, "blocked and paused", str(e))
         except Exception as e:
             status = retry_or_bury(self.conn, job, str(e), self.now())
             if status == "dead":
                 self.log(
                     run_id, "error", f"run failed: {e}. Job dead after {job.attempts} attempts"
                 )
+                self.alert(name, "failed", f"{e} (gave up after {job.attempts} attempts)")
             else:
                 (run_after,) = self.conn.execute(
                     "SELECT run_after FROM jobs WHERE id = ?", (job.id,)
                 ).fetchone()
                 self.log(run_id, "warning", f"run failed: {e}. Will retry at {run_after}")
         else:
-            self.log(run_id, *summary(result))
+            level, message = summary(result)
+            self.log(run_id, level, message)
+            if result.validation.status == "degraded":
+                self.alert(name, "degraded", message)
+
+    def alert(self, source: str, what: str, detail: str) -> None:
+        """Tell the user on this computer; a notification that fails never stops the worker."""
+        try:
+            self.notify(f"WebScrapper: {source} {what}", detail)
+        except Exception as e:
+            self.log(None, "warning", f"could not show a notification: {e}")
 
     def close(self) -> None:
         """Stop the shared browser, if one was started, so no Chromium is left running."""
@@ -271,6 +288,7 @@ def main(argv: list[str] | None = None) -> int:
         contact,
         stuck_after=args.stuck_after,
         thresholds=thresholds,
+        notify=windows_toast,
     )
     try:
         worker.sync_sources()

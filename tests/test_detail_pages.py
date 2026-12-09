@@ -25,7 +25,7 @@ from webscrapper.storage import read_snapshots, save_snapshot
 from webscrapper.validate import DEFAULTS, fill_rate, validate
 
 FIXTURES = Path(__file__).parent / "fixtures" / "wikivoyage-nepal-treks"
-RECIPE_PATH = FIXTURES / "recipe.yaml"
+RECIPE_PATH = Path(__file__).parent.parent / "recipes" / "wikivoyage-nepal-treks.yaml"
 WIKI = "https://en.wikivoyage.org/wiki/"
 LIST_URL = WIKI + "Trekking_in_Nepal"
 SAVED_TREKS = ["Annapurna_Circuit", "Langtang_Valley_Trek", "Everest_Base_Camp_Trek"]

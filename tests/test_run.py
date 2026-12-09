@@ -12,7 +12,7 @@ from webscrapper.fetch import Fetcher
 
 REPO = Path(__file__).parent.parent
 FIXTURES = Path(__file__).parent / "fixtures" / "books-toscrape"
-RECIPE = str(REPO / "recipes" / "books-toscrape.yaml")
+RECIPE = str(REPO / "tests" / "fixtures" / "books-toscrape" / "recipe.yaml")
 
 
 @pytest.fixture(autouse=True)
@@ -256,7 +256,7 @@ def test_browser_recipe_renders_pages_and_closes_the_browser(
         return httpx.Response(404)
 
     use_transport(monkeypatch, robots_only)
-    assert run.main([str(REPO / "recipes" / "quotes-js.yaml")]) == 0
+    assert run.main([str(REPO / "tests" / "fixtures" / "quotes-js" / "recipe.yaml")]) == 0
     (pool,) = FakePool.instances
     assert pool.closed
     assert pool.rendered[0] == (

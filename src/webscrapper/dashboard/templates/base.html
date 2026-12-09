@@ -39,6 +39,8 @@ button { font: inherit; font-size: 13px; padding: 0 .5rem; cursor: pointer; }
 .chart path { fill: #0969da; }
 .chart .hit { fill: transparent; }
 .chart .bar:hover .hit { fill: #f6f8fa; }
+.alerts { margin: .5rem 0; padding: .25rem .75rem; border: 1px solid #ffcecb; background: #fff5f4; border-radius: 4px; }
+.alerts p { margin: .25rem 0; overflow-wrap: anywhere; }
 .kw { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; }
 </style>
 <script src="/static/htmx.min.js" defer></script>
@@ -51,6 +53,7 @@ button { font: inherit; font-size: 13px; padding: 0 .5rem; cursor: pointer; }
 {% endfor %}
 </nav>
 <main{% if refresh %} hx-get="{{ request.url.path }}" hx-trigger="every 10s" hx-swap="innerHTML"{% endif %}>
+{% include "_alerts.html" %}
 {% block body %}{% endblock %}
 </main>
 </body>

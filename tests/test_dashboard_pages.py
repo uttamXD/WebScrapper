@@ -76,7 +76,7 @@ def seed(conn: sqlite3.Connection, recipe_path: str) -> None:
 def data_dir(tmp_path: Path) -> Path:
     conn = connect(tmp_path / "scraper.db")
     migrate(conn)
-    seed(conn, (REPO / "recipes" / "books-toscrape.yaml").as_posix())
+    seed(conn, (REPO / "tests" / "fixtures" / "books-toscrape" / "recipe.yaml").as_posix())
     conn.close()
     exports = tmp_path / "exports" / "books"
     exports.mkdir(parents=True)
@@ -359,6 +359,55 @@ def test_keyword_cache_is_refreshed_by_new_records(data_dir: Path) -> None:
     )
     conn.close()
     assert re.search(r'id="kw-books">.*?lisp', c.get("/trends").text, re.S)
+
+
+def alert_banner(html: str) -> str:
+    if 'id="alerts"' not in html:
+        return ""
+    part = html[html.index('id="alerts"') :]
+    return part[: part.index("</div>")]
+
+
+@pytest.mark.parametrize("path", ["/", "/data", "/trends", "/schedules", "/status"])
+@pytest.mark.parametrize("htmx", [False, True])
+def test_every_page_has_a_banner_for_sources_whose_last_run_went_wrong(
+    data_dir: Path, path: str, htmx: bool
+) -> None:
+    headers = {"HX-Request": "true"} if htmx else {}
+    banner = alert_banner(client(data_dir).get(path, headers=headers).text)
+    assert "books-toscrape" in banner and "failed" in banner
+    assert 'href="/#run-6"' in banner and "2026-12-08 09:00:05" in banner
+    assert "news-site" not in banner  # its last run (5) was ok
+    assert "quiet-books" not in banner  # no runs
+
+
+def test_banner_follows_the_latest_finished_run_of_each_source(data_dir: Path) -> None:
+    conn = connect(data_dir / "scraper.db")
+    conn.executescript(
+        """
+        INSERT INTO jobs (id, source_id, run_after, status, attempts) VALUES
+            (7, 1, '2026-12-08T09:30:00Z', 'done', 1),
+            (8, 2, '2026-12-08T09:30:00Z', 'done', 1),
+            (9, 1, '2026-12-08T09:50:00Z', 'running', 1);
+        INSERT INTO runs (id, job_id, started_at, finished_at, status) VALUES
+            (7, 7, '2026-12-08T09:30:00Z', '2026-12-08T09:30:05Z', 'ok'),
+            (8, 8, '2026-12-08T09:31:00Z', '2026-12-08T09:31:05Z', 'degraded'),
+            (9, 9, '2026-12-08T09:50:00Z', NULL, NULL);
+        INSERT INTO logs (run_id, ts, level, message) VALUES
+            (8, '2026-12-08T09:31:05Z', 'warning', 'run degraded: fill rate 40%');
+        """
+    )
+    conn.close()
+    banner = alert_banner(client(data_dir).get("/").text)
+    assert "books-toscrape" not in banner  # ok after the failure; run 9 is still running
+    assert "news-site" in banner and "degraded" in banner and "fill rate 40%" in banner
+
+
+def test_no_banner_when_every_last_run_is_ok(data_dir: Path) -> None:
+    conn = connect(data_dir / "scraper.db")
+    conn.execute("UPDATE runs SET status = 'ok'")
+    conn.close()
+    assert 'id="alerts"' not in client(data_dir).get("/status").text
 
 
 @pytest.mark.parametrize("path", ["/", "/data", "/trends", "/schedules", "/status"])

@@ -13,7 +13,7 @@ INDEX = "https://books.toscrape.com/index.html"
 
 @pytest.fixture
 def books() -> Recipe:
-    return load_recipe(REPO / "recipes" / "books-toscrape.yaml")
+    return load_recipe(REPO / "tests" / "fixtures" / "books-toscrape" / "recipe.yaml")
 
 
 def page(name: str) -> Page:

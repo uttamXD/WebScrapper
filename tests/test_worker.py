@@ -48,7 +48,7 @@ class Clock:
 def recipes(tmp_path: Path) -> Path:
     directory = tmp_path / "recipes"
     directory.mkdir()
-    shutil.copy(REPO / "recipes" / "books-toscrape.yaml", directory)
+    shutil.copy(FIXTURES / "recipe.yaml", directory / "books-toscrape.yaml")
     return directory
 
 
@@ -66,6 +66,7 @@ def make_worker(
     clock: Clock,
     handler: Handler = books_site,
     said: list[str] | None = None,
+    notified: list[tuple[str, str]] | None = None,
 ) -> Worker:
     def factory(
         contact: str, per_domain_rps: float, log: Callable[[str], None], render: Render | None
@@ -87,6 +88,9 @@ def make_worker(
         now=clock.now,
         fetcher_factory=factory,
         say=(said.append if said is not None else lambda _: None),
+        notify=(lambda t, x: notified.append((t, x)))
+        if notified is not None
+        else (lambda t, x: None),
     )
     w.sync_sources()
     return w
@@ -107,7 +111,7 @@ def test_sync_sources_registers_each_recipe(
 ) -> None:
     make_worker(db, recipes, tmp_path, Clock())
     assert db.execute("SELECT name, topic, schedule, enabled FROM sources").fetchall() == [
-        ("books-toscrape", "books", "0 6 * * *", 1)
+        ("books-toscrape", "books", None, 1)
     ]
 
 
@@ -116,7 +120,8 @@ def test_enqueued_job_is_run_with_runs_records_and_logs(
 ) -> None:
     clock = Clock()
     said: list[str] = []
-    w = make_worker(db, recipes, tmp_path, clock, said=said)
+    notified: list[tuple[str, str]] = []
+    w = make_worker(db, recipes, tmp_path, clock, said=said, notified=notified)
     job_id = enqueue(db, source_id(db), T0)
 
     assert w.run_one() is True
@@ -139,6 +144,7 @@ def test_enqueued_job_is_run_with_runs_records_and_logs(
         (1,),
     ]
     assert any("run ok" in line for line in said)
+    assert notified == []  # an ok run is not announced
 
 
 def test_redesigned_site_gives_a_degraded_run_with_the_reason_logged(
@@ -152,7 +158,8 @@ def test_redesigned_site_gives_a_degraded_run_with_the_reason_logged(
         return books_site(request)
 
     said: list[str] = []
-    w = make_worker(db, recipes, tmp_path, Clock(), handler=site, said=said)
+    notified: list[tuple[str, str]] = []
+    w = make_worker(db, recipes, tmp_path, Clock(), handler=site, said=said, notified=notified)
     job_id = enqueue(db, source_id(db), T0)
     assert w.run_one() is True
 
@@ -175,6 +182,7 @@ def test_redesigned_site_gives_a_degraded_run_with_the_reason_logged(
         " 40 records from 3 pages, 20 new"
     )
     assert any("run degraded" in line for line in said)
+    assert notified == [("WebScrapper: books-toscrape degraded", message)]
 
 
 def test_worker_killed_mid_run_is_recovered_and_completes_once(
@@ -228,10 +236,13 @@ def test_job_that_keeps_failing_ends_dead(
         return httpx.Response(404 if request.url.path == "/robots.txt" else 503)
 
     clock = Clock()
-    w = make_worker(db, recipes, tmp_path, clock, handler=broken)
+    notified: list[tuple[str, str]] = []
+    w = make_worker(db, recipes, tmp_path, clock, handler=broken, notified=notified)
     job_id = enqueue(db, source_id(db), T0)
-    for _ in range(MAX_ATTEMPTS):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         assert w.run_one() is True
+        # Attempts that will be retried are not announced; only giving up is.
+        assert len(notified) == (1 if attempt == MAX_ATTEMPTS else 0)
         clock.advance(3600)
     assert w.run_one() is False
     status, attempts, error = db.execute(
@@ -242,6 +253,9 @@ def test_job_that_keeps_failing_ends_dead(
     assert db.execute("SELECT DISTINCT status FROM runs").fetchall() == [("failed",)]
     last = db.execute("SELECT level, message FROM logs ORDER BY id DESC LIMIT 1").fetchone()
     assert last[0] == "error" and "dead" in last[1]
+    (title, text) = notified[0]
+    assert title == "WebScrapper: books-toscrape failed"
+    assert "HTTP 503" in text and f"after {MAX_ATTEMPTS} attempts" in text
 
 
 def test_block_pauses_the_source(db: sqlite3.Connection, recipes: Path, tmp_path: Path) -> None:
@@ -249,7 +263,8 @@ def test_block_pauses_the_source(db: sqlite3.Connection, recipes: Path, tmp_path
         return httpx.Response(404 if request.url.path == "/robots.txt" else 403)
 
     clock = Clock()
-    w = make_worker(db, recipes, tmp_path, clock, handler=forbidden)
+    notified: list[tuple[str, str]] = []
+    w = make_worker(db, recipes, tmp_path, clock, handler=forbidden, notified=notified)
     sid = source_id(db)
     enqueue(db, sid, T0)
     assert w.run_one() is True
@@ -258,6 +273,25 @@ def test_block_pauses_the_source(db: sqlite3.Connection, recipes: Path, tmp_path
     message = db.execute("SELECT message FROM logs ORDER BY id DESC LIMIT 1").fetchone()[0]
     assert "paused" in message and "--enable books-toscrape" in message
     assert enqueue(db, sid, shift(T0, 86400)) is None
+    assert [t for t, _ in notified] == ["WebScrapper: books-toscrape blocked and paused"]
+
+
+def test_a_notification_that_fails_does_not_stop_the_worker(
+    db: sqlite3.Connection, recipes: Path, tmp_path: Path
+) -> None:
+    w = make_worker(db, recipes, tmp_path, Clock())
+
+    def broken(title: str, text: str) -> None:
+        raise RuntimeError("no toast today")
+
+    w.notify = broken
+    (recipes / "books-toscrape.yaml").unlink()
+    enqueue(db, source_id(db), T0)
+    w.recipes = {}
+    assert w.run_one() is True
+    assert db.execute("SELECT status FROM jobs").fetchone() == ("dead",)
+    last = db.execute("SELECT level, message FROM logs ORDER BY id DESC LIMIT 1").fetchone()
+    assert last == ("warning", "could not show a notification: no toast today")
 
 
 def test_job_whose_recipe_file_is_gone_is_dead(
@@ -286,11 +320,12 @@ def test_heartbeat_is_written(db: sqlite3.Connection, recipes: Path, tmp_path: P
 def test_scheduler_has_one_cron_job_per_scheduled_recipe(
     db: sqlite3.Connection, recipes: Path, tmp_path: Path
 ) -> None:
-    (recipes / "unscheduled.yaml").write_text(
+    # Recipes carry no schedule since M10 (D-011); the scheduler stays for one that has.
+    (recipes / "scheduled.yaml").write_text(
         (recipes / "books-toscrape.yaml")
         .read_text(encoding="utf-8")
-        .replace("name: books-toscrape", "name: unscheduled")
-        .replace('schedule: "0 6 * * *"\n', ""),
+        .replace("name: books-toscrape", "name: scheduled")
+        + 'schedule: "0 6 * * *"\n',
         encoding="utf-8",
     )
     w = make_worker(db, recipes, tmp_path, Clock())
@@ -298,11 +333,11 @@ def test_scheduler_has_one_cron_job_per_scheduled_recipe(
     enqueued: list[str] = []
     scheduler = build_scheduler(w.recipes, enqueued.append, timezone=tz)
     jobs = scheduler.get_jobs()
-    assert [j.id for j in jobs] == ["books-toscrape"]
+    assert [j.id for j in jobs] == ["scheduled"]
     next_fire = jobs[0].trigger.get_next_fire_time(None, datetime(2026, 12, 8, 5, 30, tzinfo=tz))
     assert next_fire == datetime(2026, 12, 8, 6, 0, tzinfo=tz)
     jobs[0].func(*jobs[0].args)
-    assert enqueued == ["books-toscrape"]
+    assert enqueued == ["scheduled"]
 
 
 def test_enable_command_unpauses_a_source(
@@ -366,7 +401,9 @@ def test_browser_recipe_is_rendered_by_the_shared_browser(
 
     from webscrapper.browser import BrowserPool
 
-    shutil.copy(REPO / "recipes" / "quotes-js.yaml", recipes)
+    shutil.copy(
+        REPO / "tests" / "fixtures" / "quotes-js" / "recipe.yaml", recipes / "quotes-js.yaml"
+    )
     rendered = (Path(__file__).parent / "fixtures" / "quotes-js" / "rendered.html").read_text(
         encoding="utf-8"
     )

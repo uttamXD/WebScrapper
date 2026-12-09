@@ -1,0 +1,18 @@
+# Nepal Tourism Board: entry fees for national parks, reserves and conservation areas (D-013,
+# official source). robots.txt allows everything (checked 2026-12-09). Footer: "(c) Nepal Tourism
+# Board. All rights reserved"; no terms page. Guide note: 04 - Source Recipes/Source - NTB Park Entry Fees.md
+# Live runs approved by the user 2026-12-09 (M10); fixtures in tests/fixtures/ntb-park-entry-fees/.
+name: ntb-park-entry-fees
+topic: nepal-fees
+start_urls: ["https://ntb.gov.np/en/plan-your-trip/before-you-come/park-entry-fees"]
+# Data rows have six cells; the first row is the header and the one-cell rows are section titles.
+item: { css: "tr:not(:first-child):has(> td:nth-child(6))" }
+fields:
+  area:      { css: "td:nth-child(2)" }
+  nepali:    { css: "td:nth-child(3)" }
+  saarc:     { css: "td:nth-child(4)" }
+  foreigner: { css: "td:nth-child(5)" }
+  child:     { css: "td:nth-child(6)" }
+require: [area, foreigner]
+max_pages: 1
+rate_limit: { per_domain_rps: 0.5 }

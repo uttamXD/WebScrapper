@@ -10,7 +10,7 @@ from webscrapper.recipe import Recipe, load_recipe
 from webscrapper.validate import Thresholds
 
 REPO = Path(__file__).parent.parent
-RECIPE_PATH = REPO / "recipes" / "books-toscrape.yaml"
+RECIPE_PATH = REPO / "tests" / "fixtures" / "books-toscrape" / "recipe.yaml"
 FIXTURES = Path(__file__).parent / "fixtures" / "books-toscrape"
 PAGES = {
     "https://books.toscrape.com/index.html": (FIXTURES / "index.html").read_text(encoding="utf-8"),

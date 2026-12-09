@@ -1,0 +1,7 @@
+{% if alerts %}
+<div id="alerts" class="alerts" role="alert">
+{% for a in alerts %}
+<p><span class="badge {{ a.status }}">{{ a.status }}</span> The last run of <strong>{{ a.source }}</strong> {{ "failed" if a.status == "failed" else "was degraded" }} ({{ a.finished }} UTC, <a href="/#run-{{ a.run_id }}">run {{ a.run_id }}</a>): {{ a.note }}</p>
+{% endfor %}
+</div>
+{% endif %}

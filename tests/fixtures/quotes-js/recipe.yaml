@@ -2,6 +2,7 @@
 # robots.txt returns 404 (no rules); the site is a practice sandbox by Zyte. The raw HTML holds
 # no quotes (they are in an inline script), and /js/ calls no JSON endpoint, so it needs the
 # browser. Checked 2026-12-09. Guide note: 04 - Source Recipes/Source - Quotes to Scrape JS.md
+# A test source since M10 (D-013): kept with its fixtures, not in recipes/, so it is not run live.
 name: quotes-js
 topic: quotes
 start_urls: ["https://quotes.toscrape.com/js/"]
@@ -13,5 +14,4 @@ fields:
   author: { css: "small.author", get: text }
   tags:   { css: "div.tags", get: text }   # "Tags: change deep-thoughts ..."
 require: [text, author]
-schedule: "30 6 * * *"
 rate_limit: { per_domain_rps: 0.5 }

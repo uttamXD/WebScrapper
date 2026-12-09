@@ -36,7 +36,7 @@ def test_minimal_recipe_gets_defaults(tmp_path: Path) -> None:
 
 
 def test_shipped_books_recipe_loads() -> None:
-    r = load_recipe(REPO / "recipes" / "books-toscrape.yaml")
+    r = load_recipe(REPO / "tests" / "fixtures" / "books-toscrape" / "recipe.yaml")
     assert r.name == "books-toscrape"
     assert r.topic == "books"
     assert r.follow is not None and r.follow.css == "li.next a"

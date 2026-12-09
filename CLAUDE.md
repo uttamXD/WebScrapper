@@ -29,6 +29,8 @@ Fill in each only after running it successfully. uv is installed per-user; if `u
 | Re-extract from snapshots (offline) | `uv run python -m webscrapper.run recipes/<name>.yaml --from-snapshots data/raw/<name>/<date>` |
 | Worker | `uv run python -m webscrapper.worker` (Ctrl+C or Ctrl+Break to stop; `--enable NAME` resumes a paused source) |
 | Dashboard | `uv run python -m webscrapper.dashboard` (http://127.0.0.1:8765; reads only, except run-now/pause request rows; `--port`, `--data-dir`) |
+| Start worker + dashboard together (D-011) | `uv run python -m webscrapper.start` (Ctrl+C stops both; `--port`, `--data-dir`, `--recipes`) |
+| Back up the database | `uv run python -m webscrapper.backup` (writes and checks `data/backups/scraper-<time>.db`; `--to`) |
 | Dashboard budget check (D-009) | `uv run python scripts/measure_dashboard.py` (add `--data-dir data` for the real database) |
 
 ## Rules

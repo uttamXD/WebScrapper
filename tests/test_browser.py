@@ -23,7 +23,7 @@ from webscrapper.recipe import load_recipe
 
 REPO = Path(__file__).parent.parent
 FIXTURES = Path(__file__).parent / "fixtures" / "quotes-js"
-RECIPE = REPO / "recipes" / "quotes-js.yaml"
+RECIPE = REPO / "tests" / "fixtures" / "quotes-js" / "recipe.yaml"
 UA_CONTACT = "mailto:me@example.org"
 
 

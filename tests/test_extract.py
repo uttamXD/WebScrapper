@@ -21,7 +21,7 @@ PAGE3_URL = "https://books.toscrape.com/catalogue/page-3.html"
 
 @pytest.fixture
 def books() -> Recipe:
-    return load_recipe(REPO / "recipes" / "books-toscrape.yaml")
+    return load_recipe(REPO / "tests" / "fixtures" / "books-toscrape" / "recipe.yaml")
 
 
 def page(name: str) -> str:

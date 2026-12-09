@@ -1,0 +1,18 @@
+# Wikipedia "Trekking peak": the Nepal tables (NMA climbing peaks and popular low peaks) (D-013).
+# Text is CC BY-SA 4.0: credit Wikipedia and share alike when republishing. robots.txt allows
+# /wiki/ pages (checked 2026-12-09). Grades marked "?" on the page are uncertain; elevations are
+# the reliable part. Guide note: 04 - Source Recipes/Source - Wikipedia Nepal Trekking Peaks.md
+# Live runs approved by the user 2026-12-09 (M10); fixtures in tests/fixtures/wikipedia-nepal-trekking-peaks/.
+name: wikipedia-nepal-trekking-peaks
+topic: nepal-peaks
+start_urls: ["https://en.wikipedia.org/wiki/Trekking_peak"]
+item: { css: "section[aria-labelledby=Nepal] table.wikitable tr:has(> td)" }   # India's table is left out
+fields:
+  name:      { css: "td:nth-child(1)" }
+  aka:       { css: "td:nth-child(2)" }   # often empty
+  elevation: { css: "td:nth-child(3)" }
+  grade:     { css: "td:nth-child(4)" }
+  himal:     { css: "td:nth-child(5)" }
+require: [name, elevation]
+max_pages: 1
+rate_limit: { per_domain_rps: 0.5 }

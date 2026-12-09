@@ -1,0 +1,15 @@
+# Nepal Tourism Board: restricted-area trekking permit fees (D-013, official source).
+# robots.txt allows everything (checked 2026-12-09). Footer: "(c) Nepal Tourism Board. All rights
+# reserved"; no terms page. Guide note: 04 - Source Recipes/Source - NTB Trekking Permits.md
+# Live runs approved by the user 2026-12-09 (M10); fixtures in tests/fixtures/ntb-trekking-permits/.
+name: ntb-trekking-permits
+topic: nepal-fees
+start_urls: ["https://ntb.gov.np/plan-your-trip/before-you-come/trekking-permit"]
+item: { css: "table tr:has(> td)" }   # the header row uses th
+fields:
+  region: { css: "td:nth-child(2) p" }                    # bold area name, e.g. "Upper Mustang"
+  areas:  { css: "td:nth-child(2) li", all: true }        # municipalities and wards covered
+  fee:    { css: "td:nth-child(3)" }                      # as written: USD per week or day, by season
+require: [region, fee]
+max_pages: 1
+rate_limit: { per_domain_rps: 0.5 }

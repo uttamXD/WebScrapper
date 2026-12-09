@@ -116,6 +116,43 @@ def recent_runs(conn: sqlite3.Connection, now: str, limit: int = RECENT_RUNS) ->
 
 
 @dataclass
+class Alert:
+    source: str
+    status: str  # failed or degraded
+    run_id: int
+    finished: str
+    note: str
+
+
+# Each source's latest finished run, kept only when it failed or was degraded (D-012).
+_ALERTS_SQL = """
+SELECT s.name, r.status, r.id, r.finished_at, j.last_error,
+       (SELECT l.message FROM logs l WHERE l.run_id = r.id ORDER BY l.id DESC LIMIT 1)
+FROM sources s
+JOIN runs r ON r.id = (
+    SELECT max(r2.id) FROM runs r2 JOIN jobs j2 ON j2.id = r2.job_id
+    WHERE j2.source_id = s.id AND r2.status IS NOT NULL)
+JOIN jobs j ON j.id = r.job_id
+WHERE r.status IN ('failed', 'degraded')
+ORDER BY r.id DESC
+"""
+
+
+def alerts(conn: sqlite3.Connection) -> list[Alert]:
+    """Sources whose last finished run failed or was degraded; cleared by their next ok run."""
+    return [
+        Alert(
+            source=name,
+            status=status,
+            run_id=run_id,
+            finished=show_time(finished),
+            note=last_log or error or "",
+        )
+        for name, status, run_id, finished, error, last_log in conn.execute(_ALERTS_SQL)
+    ]
+
+
+@dataclass
 class LogRow:
     run_id: int | None
     ts: str

@@ -1,5 +1,6 @@
-# Wikivoyage trek articles for Nepal (D-013), saved 2026-12-09 for M9b. Text is CC BY-SA 4.0.
-# Kept with the fixtures, not in recipes/, until the user approves live runs (M10).
+# Wikivoyage trek articles for Nepal (D-013). Text is CC BY-SA 4.0: credit Wikivoyage and share
+# alike when republishing. Live runs approved by the user 2026-12-09 (M10); fixtures in
+# tests/fixtures/wikivoyage-nepal-treks/. Guide note: 04 - Source Recipes/Source - Wikivoyage Nepal Treks.md
 name: wikivoyage-nepal-treks
 topic: nepal-treks
 start_urls: ["https://en.wikivoyage.org/wiki/Trekking_in_Nepal"]

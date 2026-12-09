@@ -103,12 +103,14 @@ def create_app(
             if version < schema:
                 return old_database(request, version)
             values = context(conn)
-        # htmx refreshes ask for the page body only.
+            # Every page carries the failed/degraded banner (D-012).
+            values["alerts"] = queries.alerts(conn)
+        # htmx refreshes ask for the page body only (with the banner, so it updates too).
         partial = request.headers.get("HX-Request") == "true"
         return templates.TemplateResponse(
             request,
-            f"_{name}" if partial else name,
-            {"now": queries.show_time(now()), "refresh": refresh, **values},
+            "_partial.html" if partial else name,
+            {"now": queries.show_time(now()), "refresh": refresh, "body": f"_{name}", **values},
         )
 
     @app.get("/", response_class=HTMLResponse)
