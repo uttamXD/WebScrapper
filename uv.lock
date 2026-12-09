@@ -933,6 +933,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "selectolax" },
+    { name = "tzlocal" },
     { name = "uvicorn" },
 ]
 
@@ -953,6 +954,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "selectolax", specifier = ">=1.0.2" },
+    { name = "tzlocal", specifier = ">=5" },
     { name = "uvicorn", specifier = ">=0.56.0" },
 ]
 

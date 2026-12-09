@@ -12,6 +12,7 @@ from webscrapper.jobs import (
     bury_blocked,
     claim,
     enqueue,
+    handle_requests,
     requeue_stuck,
     retry_or_bury,
     set_enabled,
@@ -256,3 +257,43 @@ def test_heartbeat_keeps_one_row_up_to_date(db: sqlite3.Connection) -> None:
     assert db.execute("SELECT id, pid, started_at, heartbeat_at FROM worker").fetchall() == [
         (1, 42, T0, "2026-12-08T06:00:05Z")
     ]
+
+
+# --- requests from the dashboard (M8) -----------------------------------------------------
+
+
+def request(db: sqlite3.Connection, source: int, action: str) -> None:
+    db.execute(
+        "INSERT INTO requests (source_id, action, requested_at) VALUES (?, ?, ?)",
+        (source, action, T0),
+    )
+
+
+def test_run_now_request_queues_a_job_and_is_marked_handled(
+    db: sqlite3.Connection, source: int
+) -> None:
+    request(db, source, "run_now")
+    assert handle_requests(db, T0) == ["dashboard request: run now demo: queued as job 1"]
+    assert job_row(db, 1) == ("queued", 0, T0, None)
+    assert db.execute("SELECT handled_at, result FROM requests").fetchall() == [
+        (T0, "queued as job 1")
+    ]
+    assert handle_requests(db, T0) == []  # handled once only
+
+
+def test_run_now_is_not_queued_twice_or_for_a_paused_source(
+    db: sqlite3.Connection, source: int
+) -> None:
+    enqueue(db, source, T0)
+    request(db, source, "run_now")
+    request(db, source, "pause")
+    request(db, source, "run_now")
+    request(db, source, "resume")
+    assert handle_requests(db, T0) == [
+        "dashboard request: run now demo: not queued, a run is already pending",
+        "dashboard request: pause demo: paused",
+        "dashboard request: run now demo: not queued, the source is paused",
+        "dashboard request: resume demo: resumed",
+    ]
+    assert db.execute("SELECT enabled FROM sources").fetchone() == (1,)
+    assert db.execute("SELECT count(*) FROM jobs").fetchone() == (1,)

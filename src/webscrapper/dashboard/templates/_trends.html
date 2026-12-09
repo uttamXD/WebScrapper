@@ -1,0 +1,43 @@
+<h1>Trends</h1>
+<p class="meta">The last {{ window }} days (UTC), up to today. Updated {{ now }}.</p>
+{% include "_topic_links.html" %}
+<h2>Records stored per day{% if topic %} ({{ topic }}){% endif %}</h2>
+<svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Bar chart of records stored per day over the last {{ window }} days; the same numbers are in the table below">
+<line class="grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.top }}" y2="{{ chart.top }}"/>
+<text class="tick" x="{{ chart.left - 4 }}" y="{{ chart.top + 4 }}" text-anchor="end">{{ chart.ymax }}</text>
+<text class="tick" x="{{ chart.left - 4 }}" y="{{ chart.baseline }}" text-anchor="end">0</text>
+{% for b in chart.bars %}<g class="bar"><rect class="hit" x="{{ b.x }}" y="{{ chart.top }}" width="{{ b.slot }}" height="{{ chart.baseline - chart.top }}"/>{% if b.path %}<path d="{{ b.path }}"/>{% endif %}<title>{{ b.day }}: {{ b.count }} records</title></g>
+{% endfor %}
+<line class="axis" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.baseline }}" y2="{{ chart.baseline }}"/>
+{% set first, last = chart.bars[0], chart.bars[-1] %}
+<text class="tick" x="{{ first.x }}" y="{{ chart.height - 4 }}">{{ first.day }}</text>
+<text class="tick" x="{{ last.x + last.slot }}" y="{{ chart.height - 4 }}" text-anchor="end">{{ last.day }}</text>
+</svg>
+<h2>New versus duplicate</h2>
+<p class="meta">Stored counts records by the day their page was fetched. New and duplicate count what each finished run found, by the day it started: duplicates were already stored and were skipped. Runs from before duplicates were counted are listed as uncounted.</p>
+<table>
+<thead><tr><th>Day</th><th class="num">Stored</th><th class="num">New</th><th class="num">Duplicate</th><th class="num">Uncounted runs</th></tr></thead>
+<tbody>
+{% for d in active %}
+<tr id="day-{{ d.day }}"><td class="nowrap">{{ d.day }}</td><td class="num">{{ d.stored }}</td><td class="num">{{ d.new }}</td><td class="num">{{ d.duplicate }}</td><td class="num">{{ d.unknown or "" }}</td></tr>
+{% else %}
+<tr><td colspan="5">No records or runs in the last {{ window }} days.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<h2>Keywords per topic</h2>
+<p class="meta">Most frequent words (3 or more letters, common words left out) in the text fields of each topic's newest {{ sample }} records in the window. Links are not counted.</p>
+<div class="kw">
+{% for t, words in keywords.items() %}
+<table id="kw-{{ t }}">
+<thead><tr><th>{{ t }}</th><th class="num">Count</th></tr></thead>
+<tbody>
+{% for word, n in words %}
+<tr><td>{{ word }}</td><td class="num">{{ n }}</td></tr>
+{% else %}
+<tr><td colspan="2">No text in this window.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% endfor %}
+</div>

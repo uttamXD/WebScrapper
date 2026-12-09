@@ -120,5 +120,14 @@ def _store(
     exports: list[Path] = []
     for date in sorted({r.fetched_at[:10] for r in v.kept}):
         exports.extend(write_exports(conn, data_dir, source_id, date))
-    finish_run(conn, run_id, v.status, pages_fetched, saved, now(), fill_rate=v.fill_rate)
+    finish_run(
+        conn,
+        run_id,
+        v.status,
+        pages_fetched,
+        saved,
+        now(),
+        fill_rate=v.fill_rate,
+        records_kept=len(v.kept),
+    )
     return RunResult(run_id, len(pages), records, saved, exports, v)

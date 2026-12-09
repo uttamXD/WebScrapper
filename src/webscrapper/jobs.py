@@ -93,6 +93,42 @@ def set_enabled(conn: sqlite3.Connection, name: str, enabled: bool) -> bool:
     return cursor.rowcount > 0
 
 
+_ACTION_NAMES = {"run_now": "run now", "pause": "pause", "resume": "resume"}
+
+
+def handle_requests(conn: sqlite3.Connection, now: str) -> list[str]:
+    """Carry out the dashboard's pending run-now, pause and resume requests, oldest first.
+
+    Each request is marked handled with its result. Returns one log message per request.
+    """
+    rows = conn.execute(
+        "SELECT q.id, q.action, q.source_id, s.name FROM requests q"
+        " JOIN sources s ON s.id = q.source_id WHERE q.handled_at IS NULL ORDER BY q.id"
+    ).fetchall()
+    messages = []
+    for request_id, action, source_id, name in rows:
+        if action == "run_now":
+            (enabled,) = conn.execute(
+                "SELECT enabled FROM sources WHERE id = ?", (source_id,)
+            ).fetchone()
+            job_id = enqueue(conn, source_id, now) if enabled else None
+            if job_id is not None:
+                result = f"queued as job {job_id}"
+            elif not enabled:
+                result = "not queued, the source is paused"
+            else:
+                result = "not queued, a run is already pending"
+        else:
+            set_enabled(conn, name, action == "resume")
+            result = "paused" if action == "pause" else "resumed"
+        conn.execute(
+            "UPDATE requests SET handled_at = ?, result = ? WHERE id = ?",
+            (now, result, request_id),
+        )
+        messages.append(f"dashboard request: {_ACTION_NAMES[action]} {name}: {result}")
+    return messages
+
+
 def requeue_stuck(
     conn: sqlite3.Connection, now: str, stuck_after: float = STUCK_AFTER_SECONDS
 ) -> list[int]:

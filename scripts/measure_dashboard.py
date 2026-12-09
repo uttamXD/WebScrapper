@@ -22,7 +22,7 @@ import httpx
 
 from webscrapper.db import connect, migrate, shift
 
-PAGES = ["/", "/status"]
+PAGES = ["/", "/data", "/trends", "/trends?topic=topic-1", "/schedules", "/status"]
 MAX_HTML_BYTES = 50 * 1024
 MAX_P95_MS = 50.0
 MAX_SCRIPT_BYTES = 60 * 1024
@@ -55,15 +55,19 @@ def seed(data_dir: Path) -> None:
                     (run_id, s, start, "failed" if status == "failed" else "done", error),
                 )
                 fill = None if status == "failed" else rnd.uniform(0.7, 1)
+                saved = 0 if status == "failed" else rnd.randint(0, 40)
+                kept = None if status == "failed" else saved + rnd.randint(0, 40)
                 conn.execute(
                     "INSERT INTO runs (id, job_id, started_at, finished_at, pages_fetched,"
-                    " records_saved, fill_rate, status) VALUES (?, ?, ?, ?, 5, ?, ?, ?)",
+                    " records_saved, records_kept, fill_rate, status)"
+                    " VALUES (?, ?, ?, ?, 5, ?, ?, ?, ?)",
                     (
                         run_id,
                         run_id,
                         start,
                         shift(start, rnd.randint(8, 60)),
-                        rnd.randint(0, 40),
+                        saved,
+                        kept,
                         fill,
                         status,
                     ),
@@ -73,12 +77,22 @@ def seed(data_dir: Path) -> None:
                         "INSERT INTO logs (run_id, ts, level, message) VALUES (?, ?, 'info', ?)",
                         (run_id, shift(start, i), f"fetching https://s{s}.example/page-{i}.html"),
                     )
+    words = "python data river market budget energy climate garden travel music".split()
     for i in range(200_000):
-        fields = {"title": f"Item {i} " + "x" * 40, "url": f"https://e.example/{i}", "price": "1"}
+        s = i % 5 + 1
+        title = " ".join(rnd.choices(words, k=6)) + f" item {i}"
+        fields = {"title": title, "url": f"https://e.example/{i}", "price": "1"}
         conn.execute(
             "INSERT INTO records (run_id, source_id, topic, source_url, fetched_at,"
-            " content_hash, fields) VALUES (?, ?, 't', 'https://e.example/', ?, ?, ?)",
-            (i % run_id + 1, i % 5 + 1, t0, f"h{i}", json.dumps(fields)),
+            " content_hash, fields) VALUES (?, ?, ?, 'https://e.example/', ?, ?, ?)",
+            # Spread over the year, so the Trends window holds about a month of records.
+            (i % run_id + 1, s, f"topic-{s % 3}", shift(t0, i * 157), f"h{i}", json.dumps(fields)),
+        )
+    for s in range(1, 6):
+        conn.execute(
+            "INSERT INTO requests (source_id, action, requested_at, handled_at, result)"
+            " VALUES (?, 'run_now', ?, ?, 'queued as job 1')",
+            (s, t0, t0),
         )
     conn.execute("INSERT INTO worker VALUES (1, 4242, ?, ?)", (t0, shift(t0, 365 * 86400)))
     conn.execute("COMMIT")

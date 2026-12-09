@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Database needs upgrading{% endblock %}
+{% block body %}
+<h1>The database is from an older version</h1>
+<p>The database at <code>{{ db_path }}</code> has schema version {{ version }}; this dashboard needs version {{ latest }}. The dashboard only reads the database, so it cannot upgrade it. Start the worker once (<code>uv run python -m webscrapper.worker</code>) or run a recipe once; either upgrades the database. Then reload this page.</p>
+{% endblock %}

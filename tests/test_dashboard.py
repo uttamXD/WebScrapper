@@ -179,12 +179,15 @@ def test_dashboard_connection_cannot_write(data_dir: Path) -> None:
     conn.close()
 
 
-def test_dashboard_has_only_read_routes(data_dir: Path) -> None:
+def test_dashboard_writes_only_through_the_request_route(data_dir: Path) -> None:
+    # M8: the one route that writes adds a run-now/pause/resume request row (T-023).
     app = create_app(data_dir)
-    methods: set[str] = set()
+    writers = []
     for route in app.routes:
-        methods |= set(getattr(route, "methods", None) or set())
-    assert methods <= {"GET", "HEAD"}
+        methods = set(getattr(route, "methods", None) or set())
+        if methods - {"GET", "HEAD"}:
+            writers.append((getattr(route, "path", ""), methods))
+    assert writers == [("/schedules/{name}/{action}", {"POST"})]
     assert client(data_dir).post("/").status_code == 405
 
 

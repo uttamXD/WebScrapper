@@ -26,16 +26,31 @@ td.msg { max-width: 40rem; overflow-wrap: anywhere; }
 dl { display: grid; grid-template-columns: max-content auto; gap: .25rem 1rem; margin: 0; }
 dt { color: #59636e; }
 dd { margin: 0; }
+.topics { display: flex; gap: .75rem; margin: 0 0 .75rem; }
+.topics a { color: #0550ae; }
+.topics a[aria-current] { font-weight: 600; color: #1f2328; text-decoration: none; }
+a { color: #0550ae; }
+form.inline { display: inline; margin: 0 .25rem 0 0; }
+button { font: inherit; font-size: 13px; padding: 0 .5rem; cursor: pointer; }
+.chart { max-width: 600px; display: block; margin: .25rem 0 .5rem; }
+.chart .grid { stroke: #eaeef2; }
+.chart .axis { stroke: #8c959f; }
+.chart .tick { fill: #59636e; font-size: 11px; }
+.chart path { fill: #0969da; }
+.chart .hit { fill: transparent; }
+.chart .bar:hover .hit { fill: #f6f8fa; }
+.kw { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; }
 </style>
 <script src="/static/htmx.min.js" defer></script>
 </head>
 <body>
 <nav>
   <strong>WebScrapper</strong>
-  <a href="/"{% if request.url.path == "/" %} aria-current="page"{% endif %}>Jobs and logs</a>
-  <a href="/status"{% if request.url.path == "/status" %} aria-current="page"{% endif %}>System status</a>
+{% for href, label in [("/", "Jobs and logs"), ("/data", "Data by topic"), ("/trends", "Trends"), ("/schedules", "Schedules and quotas"), ("/status", "System status")] %}
+  <a href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
 </nav>
-<main hx-get="{{ request.url.path }}" hx-trigger="every 10s" hx-swap="innerHTML">
+<main{% if refresh %} hx-get="{{ request.url.path }}" hx-trigger="every 10s" hx-swap="innerHTML"{% endif %}>
 {% block body %}{% endblock %}
 </main>
 </body>

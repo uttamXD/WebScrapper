@@ -1,0 +1,37 @@
+<h1>Data by topic</h1>
+<p class="meta">Records stored, by topic and source, with the latest export files. Times in UTC. Updated {{ now }}.</p>
+{% include "_topic_links.html" %}
+<h2>Topics</h2>
+<table>
+<thead><tr><th>Topic</th><th class="num">Sources</th><th class="num">Records</th></tr></thead>
+<tbody>
+{% for t, total in totals.items() %}
+<tr id="topic-{{ t }}"><td>{{ t }}</td><td class="num">{{ total[0] }}</td><td class="num">{{ total[1] }}</td></tr>
+{% else %}
+<tr><td colspan="3">No sources yet.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<h2>Sources</h2>
+<table>
+<thead><tr><th>Topic</th><th>Source</th><th class="num">Records</th><th>Newest record</th><th>Last run</th><th>Exports</th></tr></thead>
+<tbody>
+{% for s in sources %}
+<tr id="source-{{ s.name }}"><td>{{ s.topic }}</td><td>{{ s.name }}</td><td class="num">{{ s.records }}</td><td class="nowrap">{{ s.newest }}</td><td class="nowrap">{{ s.last_run }}{% if s.last_status %} <span class="badge {{ s.last_status }}">{{ s.last_status }}</span>{% endif %}</td><td>{% for label, href in s.exports %}<a href="{{ href }}">{{ label }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if s.export_days %} ({{ s.export_days }} day{{ "s" if s.export_days != 1 }} in exports/{{ s.topic }}){% endif %}</td></tr>
+{% else %}
+<tr><td colspan="6">No sources yet.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<h2>Recent records</h2>
+<p class="meta">The {{ records|length }} newest records saved{% if topic %} for {{ topic }}{% endif %}.</p>
+<table id="recent-records">
+<thead><tr><th class="num">ID</th><th>Source</th><th>Fetched</th><th>Fields</th><th>Page</th></tr></thead>
+<tbody>
+{% for r in records %}
+<tr><td class="num">{{ r.id }}</td><td>{{ r.source }}</td><td class="nowrap">{{ r.fetched }}</td><td class="msg">{{ r.summary }}</td><td><a href="{{ r.url }}" rel="noreferrer">page</a></td></tr>
+{% else %}
+<tr><td colspan="5">No records yet.</td></tr>
+{% endfor %}
+</tbody>
+</table>

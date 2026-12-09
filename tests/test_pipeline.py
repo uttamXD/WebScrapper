@@ -53,9 +53,10 @@ def test_second_run_of_the_same_source_adds_no_rows(
     assert (first.pages, len(first.records), first.saved) == (3, 40, 40)
     assert (second.pages, len(second.records), second.saved) == (3, 40, 0)
     assert count(db, "records") == 40
+    # records_kept (M8): the second run kept 40 records, all duplicates, so it saved none.
     assert db.execute(
-        "SELECT pages_fetched, records_saved, status FROM runs ORDER BY id"
-    ).fetchall() == [(3, 40, "ok"), (3, 0, "ok")]
+        "SELECT pages_fetched, records_saved, records_kept, status FROM runs ORDER BY id"
+    ).fetchall() == [(3, 40, 40, "ok"), (3, 0, 40, "ok")]
     assert db.execute("SELECT DISTINCT status FROM jobs").fetchall() == [("done",)]
 
 

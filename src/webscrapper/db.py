@@ -63,6 +63,16 @@ def _pending(conn: sqlite3.Connection, migrations_dir: Path) -> list[tuple[int, 
     return [(n, p) for n, p in found if n > current]
 
 
+def latest_version(migrations_dir: Path | None = None) -> int:
+    """The schema version a fully migrated database has (the highest migration number)."""
+    numbers = [
+        int(m.group(1))
+        for p in (migrations_dir or MIGRATIONS_DIR).glob("*.sql")
+        if (m := _MIGRATION_NAME.match(p.name))
+    ]
+    return max(numbers, default=0)
+
+
 def migrate(conn: sqlite3.Connection, migrations_dir: Path | None = None) -> list[int]:
     """Apply migrations newer than ``PRAGMA user_version``, each in its own transaction.
 

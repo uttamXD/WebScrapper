@@ -68,13 +68,17 @@ def finish_run(
     now: str,
     error: str | None = None,
     fill_rate: float | None = None,
+    records_kept: int | None = None,
 ) -> None:
-    """Close a run as ok, degraded or failed; a degraded run's job is still done (not retried)."""
+    """Close a run as ok, degraded or failed; a degraded run's job is still done (not retried).
+
+    records_kept is how many records passed validation; those not saved were duplicates.
+    """
     with transaction(conn):
         conn.execute(
             "UPDATE runs SET finished_at = ?, pages_fetched = ?, records_saved = ?, status = ?,"
-            " fill_rate = ? WHERE id = ?",
-            (now, pages_fetched, records_saved, status, fill_rate, run_id),
+            " fill_rate = ?, records_kept = ? WHERE id = ?",
+            (now, pages_fetched, records_saved, status, fill_rate, records_kept, run_id),
         )
         conn.execute(
             "UPDATE jobs SET status = ?, last_error = ?"

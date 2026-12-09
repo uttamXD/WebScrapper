@@ -26,6 +26,7 @@ from webscrapper.jobs import (
     bury_blocked,
     claim,
     enqueue,
+    handle_requests,
     requeue_stuck,
     retry_or_bury,
     set_enabled,
@@ -99,7 +100,12 @@ class Worker:
         write_heartbeat(self.conn, self.pid, self.started_at, self.now())
 
     def run_one(self) -> bool:
-        """Recover stuck jobs, then run the next due job if any. True if a job was run."""
+        """Carry out dashboard requests, recover stuck jobs, then run the next due job if any.
+
+        True if a job was run.
+        """
+        for message in handle_requests(self.conn, self.now()):
+            self.log(None, "info", message)
         for job_id in requeue_stuck(self.conn, self.now(), self.stuck_after):
             self.log(
                 None, "warning", f"job {job_id} was left running by a stopped worker; requeued"

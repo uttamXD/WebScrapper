@@ -311,3 +311,46 @@ def test_enable_command_unpauses_a_source(
     assert db.execute("SELECT enabled FROM sources").fetchone() == (1,)
     assert worker_module.main(["--data-dir", str(tmp_path), "--enable", "nope"]) == 2
     assert "no source named 'nope'" in capsys.readouterr().err
+
+
+def test_run_now_from_the_dashboard_is_run_by_the_worker(
+    db: sqlite3.Connection, recipes: Path, tmp_path: Path
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from webscrapper.dashboard.app import create_app
+
+    clock = Clock()
+    w = make_worker(db, recipes, tmp_path, clock)
+    # The worker's database lives in tmp_path; the dashboard reads the same file.
+    dashboard = TestClient(create_app(tmp_path, now=clock.now))
+    assert w.run_one() is False  # nothing scheduled yet
+
+    r = dashboard.post("/schedules/books-toscrape/run-now", follow_redirects=False)
+    assert r.status_code == 303
+    assert w.run_one() is True
+
+    assert db.execute("SELECT status, records_saved FROM runs").fetchall() == [("ok", 40)]
+    assert db.execute("SELECT status FROM jobs").fetchall() == [("done",)]
+    assert db.execute("SELECT result FROM requests").fetchall() == [("queued as job 1",)]
+    logs = [m for (m,) in db.execute("SELECT message FROM logs ORDER BY id")]
+    assert "dashboard request: run now books-toscrape: queued as job 1" in logs
+    assert "<td>queued as job 1</td>" in dashboard.get("/schedules").text  # listed as handled
+
+
+def test_pause_from_the_dashboard_stops_scheduled_runs(
+    db: sqlite3.Connection, recipes: Path, tmp_path: Path
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from webscrapper.dashboard.app import create_app
+
+    clock = Clock()
+    w = make_worker(db, recipes, tmp_path, clock)
+    dashboard = TestClient(create_app(tmp_path, now=clock.now))
+    dashboard.post("/schedules/books-toscrape/pause")
+    enqueue(db, source_id(db), T0)  # queued before the worker saw the pause
+    assert w.run_one() is False  # the request is handled first, so the job waits
+    assert db.execute("SELECT enabled FROM sources").fetchone() == (0,)
+    dashboard.post("/schedules/books-toscrape/resume")
+    assert w.run_one() is True

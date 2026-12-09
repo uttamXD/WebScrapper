@@ -1,0 +1,30 @@
+<h1>Schedules and quotas</h1>
+<p class="meta">Schedules are cron expressions in the worker's local time ({{ tz }}); next runs are shown in UTC and only happen while the worker is running. Run now, Pause and Resume are carried out by the worker within a few seconds, between jobs. Updated {{ now }}; refreshes every 10 s.</p>
+<table>
+<thead><tr><th>Source</th><th>Topic</th><th>Schedule</th><th>Next run</th><th>Pending job</th><th>Last run</th><th>Rate limit</th><th>Controls</th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr id="sched-{{ r.name }}"><td>{{ r.name }}</td><td>{{ r.topic }}</td><td class="nowrap">{% if r.schedule %}<code>{{ r.schedule }}</code>{% else %}not scheduled{% endif %}</td>
+<td class="nowrap">{% if not r.enabled %}<span class="badge stopped">paused</span>{% else %}{{ r.next_run }}{% endif %}</td>
+<td>{{ r.pending }}</td>
+<td class="nowrap">{{ r.last_run }}{% if r.last_status %} <span class="badge {{ r.last_status }}">{{ r.last_status }}</span>{% endif %}</td>
+<td>{% for l in r.limits %}{{ l }}{% if not loop.last %}<br>{% endif %}{% endfor %}{{ r.recipe_problem }}</td>
+<td class="nowrap"><form class="inline" method="post" action="/schedules/{{ r.name|urlencode }}/run-now"><button>Run now</button></form>{% if r.enabled %}<form class="inline" method="post" action="/schedules/{{ r.name|urlencode }}/pause"><button>Pause</button></form>{% else %}<form class="inline" method="post" action="/schedules/{{ r.name|urlencode }}/resume"><button>Resume</button></form>{% endif %}
+{% for w in r.waiting %}<br><small>{{ w }}: waiting for the worker</small>{% endfor %}</td></tr>
+{% else %}
+<tr><td colspan="8">No sources yet. Start the worker once to load recipes/.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<p class="meta">Rate limits come from each recipe's <code>rate_limit.per_domain_rps</code>; a site's robots.txt <code>Crawl-delay</code> slows this further if it asks for more time.</p>
+<h2>Recent requests</h2>
+<table>
+<thead><tr><th>Source</th><th>Request</th><th>Requested</th><th>Handled</th><th>Result</th></tr></thead>
+<tbody>
+{% for q in requests %}
+<tr><td>{{ q.source }}</td><td>{{ q.action }}</td><td class="nowrap">{{ q.requested }}</td><td class="nowrap">{{ q.handled or "waiting for the worker" }}</td><td>{{ q.result }}</td></tr>
+{% else %}
+<tr><td colspan="5">No requests yet.</td></tr>
+{% endfor %}
+</tbody>
+</table>

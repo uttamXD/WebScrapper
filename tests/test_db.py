@@ -18,6 +18,8 @@ EXPECTED_COLUMNS = {
         "records_saved",
         "fill_rate",
         "status",
+        # Added in M8 (T-023): records kept after validation; kept - saved = duplicates.
+        "records_kept",
     ],
     "records": [
         "id",
@@ -32,6 +34,8 @@ EXPECTED_COLUMNS = {
     "logs": ["id", "run_id", "ts", "level", "message"],
     # Added in M5 (D-016): one row, the worker's heartbeat.
     "worker": ["id", "pid", "started_at", "heartbeat_at"],
+    # Added in M8 (T-023): run-now, pause and resume requests from the dashboard.
+    "requests": ["id", "source_id", "action", "requested_at", "handled_at", "result"],
 }
 
 
@@ -78,9 +82,9 @@ def test_connect_enables_foreign_keys_and_busy_timeout(tmp_path: Path) -> None:
 
 def test_migrate_twice_applies_nothing_the_second_time(tmp_path: Path) -> None:
     conn = connect(tmp_path / "scraper.db")
-    assert migrate(conn) == [1, 2]
+    assert migrate(conn) == [1, 2, 3]
     assert migrate(conn) == []
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
 
 
 def test_failed_migration_rolls_back_completely(tmp_path: Path) -> None:

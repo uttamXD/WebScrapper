@@ -1,0 +1,4 @@
+<p class="topics">Topic:
+<a href="{{ request.url.path }}"{% if topic is none %} aria-current="page"{% endif %}>all</a>
+{% for t in topics %}<a href="{{ request.url.path }}?topic={{ t|urlencode }}"{% if topic == t %} aria-current="page"{% endif %}>{{ t }}</a>
+{% endfor %}</p>
