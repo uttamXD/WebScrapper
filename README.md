@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, on a schedule, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M7 done (dashboard v0: Jobs and logs, System status), M8 next (the other three dashboard pages and basic analysis).
+**Status:** M8 done (all five dashboard pages, basic analysis, run-now and pause), M9 next (JavaScript sources).
 
 ## Quickstart
 
@@ -74,10 +74,15 @@ Exit codes of `python -m webscrapper.run`: `0` ok, `2` bad input (recipe, contac
 
 ## Read the dashboard
 
-`python -m webscrapper.dashboard` serves the dashboard at http://127.0.0.1:8765 (`--port` to change the port, `--data-dir` if your data is not in `data/`). It is reachable from this computer only and has no login. It only reads the database, so it is safe to leave open while the worker runs; pages refresh every 10 seconds. Times are UTC.
+`python -m webscrapper.dashboard` serves the dashboard at http://127.0.0.1:8765 (`--port` to change the port, `--data-dir` if your data is not in `data/`). It is reachable from this computer only and has no login. It reads the database and never changes scraped data, so it is safe to leave open while the worker runs. Times are UTC. If it says the database is from an older version, start the worker once: the worker upgrades the database, the dashboard cannot.
 
 - **Jobs and logs** (`/`): the last 50 runs, failed and degraded first, with status, start time, duration, pages, new records, fill rate and the run's last log line (for a degraded run, the reason). Below them, the last 50 log lines.
+- **Data by topic** (`/data`): records per topic and per source, each source's newest record and last run, links to its latest JSONL and CSV exports, and the 20 newest records. Filter by topic with the links at the top.
+- **Trends** (`/trends`): for the last 30 days, a bar chart of records stored per day (hover a bar for its number), a table of new versus duplicate records per day (duplicates are records a run found that were already stored), and the most frequent words per topic. Filter by topic.
+- **Schedules and quotas** (`/schedules`): each source's schedule, next run, pending job, last run and rate limit, with **Run now**, **Pause** and **Resume** buttons. A button only leaves a request; the worker carries it out within a few seconds, between jobs, and it appears in the log. Pause is the same as the pause after a block: no scheduled or manual runs until you resume (here or with `--enable`). Run now does nothing for a paused source, or one with a run already queued; the page says why.
 - **System status** (`/status`): whether the worker is alive (from its heartbeat; the heartbeat pauses while a job runs), the queue by status, the database size and the free disk space.
+
+Jobs and logs, Schedules and System status refresh every 10 seconds; Data by topic and Trends do not.
 
 ## Responsible use
 
@@ -110,8 +115,8 @@ WebScrapper/
     run.py         command line for one run
     jobs.py        the job queue: enqueue, claim, retry, dead, stuck-job recovery
     worker.py      the worker process: scheduler plus job loop and heartbeat
-    dashboard/     the dashboard process: app.py (routes, read-only DB), queries.py,
-                   templates/ (Jinja2), static/ (vendored htmx)
+    dashboard/     the dashboard process: app.py (routes, read-only DB, request rows),
+                   queries.py, analysis.py (Trends), templates/ (Jinja2), static/ (htmx)
   scripts/
     measure_dashboard.py   page weight and response time against the D-009 budget
   data/            git-ignored: scraper.db, raw/, exports/ (see docs/ARCHITECTURE.md)
