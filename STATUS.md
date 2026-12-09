@@ -4,25 +4,23 @@
 
 ## Where we are
 
-- Last milestone completed: M9b Recipe features for detail pages (2026-12-09; committed and pushed as `c393031`)
-- Current milestone: M10 Hardening
-- State: in progress, uncommitted (the user commits with the rest later). Built and verified: D-011 (no recipe has a `schedule`; `python -m webscrapper.start` runs and stops both processes), D-012 (banner on every page; Windows toast from the worker), backup (`python -m webscrapper.backup`), README/ARCHITECTURE/DECISIONS (D-021, T-028 to T-030). Four sources are live in `recipes/` (Wikivoyage, NTB trekking permits, NTB park entry fees, Wikipedia trekking peaks), each with two `ok` Run-now runs. Only the restart check is left, and it needs the user.
+- Last milestone completed: M10 Hardening (2026-12-09; work committed and pushed as `13cf422`, closing notes in the next commit)
+- Current milestone: none; the v1 acceptance check in the guide's Milestone Specs is next
+- State: four approved Nepal sources live in `recipes/`, each with two `ok` Run-now runs. Alerts (banner and Windows toast, the toast confirmed by the user), the one start command, backup and restore, and the restart check all pass.
 
 ## Next action
 
-User: restart the machine, run `uv run python -m webscrapper.start`, and confirm the dashboard shows earlier data. Then close M10 (tick Build Order, Project Log entry, STATUS) and run the v1 acceptance check.
+Run the v1 acceptance check (Milestone Specs, after M10): a brand-new recipe with no code changes, exports, a dashboard-started run, all five pages within D-009, and a README pass for a stranger.
 
 ## Open questions for the user
 
 - What to republish from the NTB pages (footer "All rights reserved", no terms page) stays the user's call; live runs were approved 2026-12-09.
-- Confirm the Windows notification appeared for the forced degraded run (2026-12-09 10:21 UTC, "WebScrapper: wikivoyage-nepal-treks degraded"); Claude cannot see the screen.
-- Restart acceptance: after a machine restart, run `uv run python -m webscrapper.start` and check the dashboard still shows earlier data (needs the user's restart).
 - Still open for review from M8: T-022 (Trends in plain SQL, no DuckDB) and T-023 (the dashboard inserts run-now/pause/resume request rows).
 - The guide's Dashboard Pages note and Build Order step 8 still say Trends uses DuckDB; changing them is the user's call.
 
 ## Half-done work
 
-M10: only the restart acceptance check (needs the user). Department of Tourism (`tourismdepartment.gov.np/pages/trekking-routes/`) was also a candidate; its robots.txt request timed out on connect (2026-12-09), so it was not retried or checked.
+None. Department of Tourism (`tourismdepartment.gov.np/pages/trekking-routes/`) was a candidate source; its robots.txt request timed out on connect (2026-12-09), so it was not retried or checked.
 
 ## Known issues
 
@@ -56,7 +54,8 @@ M10: only the restart acceptance check (needs the user). Department of Tourism (
 | Start command | `webscrapper.start` started by a harness, stopped with Ctrl+Break | dashboard 200, worker logged "worker stopped", exit 0 in 2.3 s, no process left | 2026-12-09 |
 | Live runs, NTB and Wikipedia (M10) | `webscrapper.start` + Run now, twice each | runs 10 to 15 all ok, 1 page each: permits 15 rows, park fees 20, peaks 21 (fill 88%); second round 0 new | 2026-12-09 |
 | Live runs, Wikivoyage (M10) | `webscrapper.start` + Run now, twice | runs 8 and 9 ok: 13 pages, 12 treks, fill 88%; 12 then 0 new | 2026-12-09 |
-| Forced degraded run | scratch recipe with a broken `name` selector, Run now | run degraded, banner on `/` with the reason; toast sent (user to confirm it was seen) | 2026-12-09 |
+| Restart (M10) | machine restarted, `python -m webscrapper.start` | 4 sources synced; dashboard showed runs 14 and 15 (user's screenshot) | 2026-12-09 |
+| Forced degraded run | scratch recipe with a broken `name` selector, Run now | run degraded, banner on `/` with the reason; toast sent; the user confirmed it appeared | 2026-12-09 |
 | Backup and restore | `webscrapper.backup`, copy to scratch, `PRAGMA integrity_check` | ok; 150 records and 7 runs, same as the original | 2026-12-09 |
 | Dashboard budget after the banner | `uv run python scripts/measure_dashboard.py` | worst p95 15.9 ms (/trends), all within D-009 | 2026-12-09 |
 | Re-extract old snapshots (M9b) | `webscrapper.run recipes/books-toscrape.yaml --from-snapshots data/raw/books-toscrape/2026-12-08 --data-dir <scratch>` | run ok, 100 records from 5 snapshots, fill 100% | 2026-12-09 |
