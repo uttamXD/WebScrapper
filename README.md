@@ -2,7 +2,7 @@
 
 A self-hosted service that scrapes topic-specific data from websites you approve, when you start a run, using small YAML recipes. It stores records with metadata in SQLite, writes readable JSONL and CSV exports, runs basic analysis, and serves a minimal dashboard.
 
-**Status:** M10 Hardening in progress: one start command, alerts and backup are done; the Nepal trekking sources are being added.
+**Status:** v1 built (M0 to M10 done); the v1 acceptance check is in progress.
 
 ## Quickstart
 
@@ -11,12 +11,17 @@ Only commands that have been run successfully are listed here.
 Prerequisites: Python 3.12 or newer, git, and [uv](https://docs.astral.sh/uv/). uv was installed with `python -m pip install --user uv`; if `uv` is not recognized, add `%APPDATA%\Python\Python314\Scripts` to your PATH or use `python -m uv` instead.
 
 ```powershell
+# get the code
+git clone https://github.com/uttamXD/WebScrapper.git
+cd WebScrapper
+
 # install (creates .venv with the dev tools)
 uv sync
 
 # run the tests, lint and type check
 uv run pytest
 uv run ruff check .
+uv run ruff format --check .
 uv run mypy src
 
 # one-time setup for recipes with render: browser: download headless Chromium (~290 MB, per user)
@@ -54,6 +59,29 @@ uv run python scripts/measure_dashboard.py
 
 Two processes share one SQLite database; `webscrapper.start` starts and stops them together. Runs start when you ask (Run now on the dashboard); nothing runs on a timer. The worker queues jobs, fetches pages politely, extracts fields, validates them and stores records. The dashboard reads the database and shows jobs, data, trends, schedules and system status. See `docs/ARCHITECTURE.md`.
 
+### Where the data goes
+
+Everything a run produces stays under `data/` (git-ignored):
+
+- `data/scraper.db`: the SQLite database (sources, jobs, runs, records, logs). Each record has its source, topic, source URL, fetch time (UTC), run ID and content hash, plus the recipe's fields.
+- `data/exports/<topic>/<source>-<date>.jsonl` and `.csv`: the records first saved that day, one file pair per source and day. CSV is UTF-8 with a BOM, so Excel opens it correctly.
+- `data/raw/<source>/<date>/`: each fetched page as `.html` with a `.json` sidecar (URL, fetch time, run ID, page order), for re-extraction with `--from-snapshots`.
+- `data/backups/`: database backups from `webscrapper.backup`.
+
+### Sources in `recipes/`
+
+All are Nepal trekking sources (D-013), each approved by the user, with a fixture and tests:
+
+| Recipe | Page | Licence or terms |
+| --- | --- | --- |
+| `wikivoyage-nepal-treks` | Wikivoyage "Trekking in Nepal" and each trek it lists | CC BY-SA 4.0: credit and share alike |
+| `wikipedia-nepal-trekking-peaks` | Wikipedia "Trekking peak", Nepal tables | CC BY-SA 4.0 |
+| `wikipedia-nepal-mountains` | Wikipedia "List of mountains in Nepal" | CC BY-SA 4.0 |
+| `ntb-trekking-permits` | Nepal Tourism Board, trekking permit fees | "All rights reserved", no terms page: facts only, republishing is your call |
+| `ntb-park-entry-fees` | Nepal Tourism Board, park entry fees | as above |
+
+`tests/fixtures/books-toscrape/` and `tests/fixtures/quotes-js/` hold two demo recipes used only by the tests.
+
 ## Add a source
 
 1. Check the site's terms of service and robots.txt, and prefer an official API or feed if one exists.
@@ -67,8 +95,8 @@ Two processes share one SQLite database; `webscrapper.start` starts and stops th
 ## What a run does
 
 1. Reads robots.txt for each site once; if it forbids a URL (or cannot be read because of a server error), the run fails without requesting it.
-2. Waits between requests to the same site according to `rate_limit.per_domain_rps` (or the site's `Crawl-delay`, if slower).
-3. Retries server errors, timeouts and HTTP 429 up to 3 times, waiting longer each time and honouring `Retry-After`.
+2. Waits between requests to the same site according to `rate_limit.per_domain_rps` (or the site's `Crawl-delay`, if slower), and logs each wait (`rate limit: waiting 1.6s before the next request to ...`).
+3. Retries server errors, timeouts and HTTP 429 up to 3 times, waiting longer each time and honouring `Retry-After`; each retry is logged (`retry 1/3 for ... after HTTP 503; waiting 2.3s`).
 4. Stops requesting a site for the rest of the run on HTTP 403, a challenge page, or a 429 that will not go away. It never tries to get around a block.
 5. Validates the records, so a layout change cannot pass as a success. The run ends `ok`, `degraded` or `failed` (fetch or other error). It is `degraded` when:
    - a record is missing a `require` field (that record is dropped, not saved or exported);

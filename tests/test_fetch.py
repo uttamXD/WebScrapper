@@ -361,3 +361,19 @@ def test_fetcher_reports_what_it_does() -> None:
     assert lines[0] == "robots.txt for example.org: HTTP 404, no rules"
     assert lines[1] == "fetching https://example.org/"
     assert lines[2].startswith("retry 1/3 for https://example.org/ after HTTP 503; waiting ")
+
+
+def test_rate_limit_waits_are_logged() -> None:
+    """v1 check 3: rate limiting is visible in the logs."""
+    lines: list[str] = []
+    clock = FakeClock()
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, text="ok"))
+    with Fetcher(
+        CONTACT, 0.5, transport=transport, clock=clock.now, sleep=clock.sleep, log=lines.append
+    ) as fetcher:
+        fetcher.fetch("https://example.org/")
+    assert lines == [
+        "robots.txt for example.org: HTTP 200, rules loaded",
+        "rate limit: waiting 2.0s before the next request to example.org",
+        "fetching https://example.org/",
+    ]

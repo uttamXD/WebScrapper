@@ -1,6 +1,7 @@
 """M8 dashboard pages: Data by topic, Trends, Schedules and quotas, and the request rows."""
 
 import json
+import os
 import re
 import sqlite3
 from datetime import UTC
@@ -426,3 +427,34 @@ def test_a_database_from_an_older_version_asks_for_the_worker_to_upgrade_it(
     assert r.status_code == 503 and "older version" in r.text
     assert c.post("/schedules/books-toscrape/run-now").status_code == 503
     assert readonly(tmp_path).execute("PRAGMA user_version").fetchone() == (2,)
+
+
+def test_recipe_limits_are_cached_until_the_file_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """v1 check 4: /schedules must not parse every recipe on every view (D-009)."""
+    from webscrapper.dashboard import queries
+
+    recipe = tmp_path / "r.yaml"
+    body = (
+        'name: r\ntopic: t\nstart_urls: ["https://example.org/"]\n'
+        "item: { css: li }\nfields: { a: { css: a } }\n"
+    )
+    recipe.write_text(body + "rate_limit: { per_domain_rps: 0.5 }\n", encoding="utf-8")
+    loads = 0
+    real_load = queries.load_recipe
+
+    def counting_load(path: Path) -> object:
+        nonlocal loads
+        loads += 1
+        return real_load(path)
+
+    monkeypatch.setattr(queries, "load_recipe", counting_load)
+    first = queries._limits(str(recipe))
+    assert queries._limits(str(recipe)) == first
+    assert loads == 1 and "0.5 req/s" in first[0][0]
+
+    recipe.write_text(body + "rate_limit: { per_domain_rps: 0.25 }\n", encoding="utf-8")
+    os.utime(recipe, ns=(1, 1))  # a new mtime even on coarse file-system clocks
+    assert "0.25 req/s" in queries._limits(str(recipe))[0][0]
+    assert loads == 2

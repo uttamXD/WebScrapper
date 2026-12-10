@@ -1,16 +1,16 @@
 # STATUS
 
-**Updated:** 2026-12-09
+**Updated:** 2026-12-10
 
 ## Where we are
 
-- Last milestone completed: M10 Hardening (2026-12-09; work committed and pushed as `13cf422`, closing notes in the next commit)
-- Current milestone: none; the v1 acceptance check in the guide's Milestone Specs is next
-- State: four approved Nepal sources live in `recipes/`, each with two `ok` Run-now runs. Alerts (banner and Windows toast, the toast confirmed by the user), the one start command, backup and restore, and the restart check all pass.
+- Last milestone completed: v1 acceptance check (2026-12-10). v1 is done: M0 to M10 and all five v1 checks passed.
+- Check 4 (D-009 budget), re-measured on mains power: seeded year of use worst p95 24.4 ms (`/trends`), largest page 27.4 KB; real database worst p95 5.0 ms. The earlier 55 to 75 ms `/trends` reading came from the battery-powered, busy laptop.
+- The v1 check's changes (T-031, T-032, `wikipedia-nepal-mountains`) are uncommitted until the user approves the commit; `9d85980` is local, not pushed.
 
 ## Next action
 
-Run the v1 acceptance check (Milestone Specs, after M10): a brand-new recipe with no code changes, exports, a dashboard-started run, all five pages within D-009, and a README pass for a stranger.
+Commit and push the v1 check work (user's approval), then pick the first item from the guide's `Backlog After v1.md` with the user.
 
 ## Open questions for the user
 
@@ -50,8 +50,11 @@ None. Department of Tourism (`tourismdepartment.gov.np/pages/trekking-routes/`) 
 
 | Check | Command | Result | Date |
 | --- | --- | --- | --- |
-| Tests | `uv run pytest` | 280 passed (real-Chromium tests included), after moving the three recipes to `recipes/` | 2026-12-09 |
+| Tests | `uv run pytest` | 284 passed (real-Chromium tests included) | 2026-12-10 |
+| Dashboard budget, mains power (v1 check 4) | `uv run python scripts/measure_dashboard.py` (and `--data-dir data`) | all within D-009: worst p95 24.4 ms seeded, 5.0 ms real | 2026-12-10 |
 | Start command | `webscrapper.start` started by a harness, stopped with Ctrl+Break | dashboard 200, worker logged "worker stopped", exit 0 in 2.3 s, no process left | 2026-12-09 |
+| v1 check 1 and 3: new recipe from Run now | `webscrapper.start` + Run now for `wikipedia-nepal-mountains`, 4 runs | runs 16 to 19 ok, 129 records then 0 new, fill 96%; `rate limit: waiting 1.6s ...` in logs | 2026-12-09 |
+| Dashboard budget, real data (v1 check) | `uv run python scripts/measure_dashboard.py --data-dir data` | all within D-009 after T-032: worst p95 32.1 ms | 2026-12-09 |
 | Live runs, NTB and Wikipedia (M10) | `webscrapper.start` + Run now, twice each | runs 10 to 15 all ok, 1 page each: permits 15 rows, park fees 20, peaks 21 (fill 88%); second round 0 new | 2026-12-09 |
 | Live runs, Wikivoyage (M10) | `webscrapper.start` + Run now, twice | runs 8 and 9 ok: 13 pages, 12 treks, fill 88%; 12 then 0 new | 2026-12-09 |
 | Restart (M10) | machine restarted, `python -m webscrapper.start` | 4 sources synced; dashboard showed runs 14 and 15 (user's screenshot) | 2026-12-09 |
@@ -59,8 +62,8 @@ None. Department of Tourism (`tourismdepartment.gov.np/pages/trekking-routes/`) 
 | Backup and restore | `webscrapper.backup`, copy to scratch, `PRAGMA integrity_check` | ok; 150 records and 7 runs, same as the original | 2026-12-09 |
 | Dashboard budget after the banner | `uv run python scripts/measure_dashboard.py` | worst p95 15.9 ms (/trends), all within D-009 | 2026-12-09 |
 | Re-extract old snapshots (M9b) | `webscrapper.run recipes/books-toscrape.yaml --from-snapshots data/raw/books-toscrape/2026-12-08 --data-dir <scratch>` | run ok, 100 records from 5 snapshots, fill 100% | 2026-12-09 |
-| Lint | `uv run ruff check .`, `uv run ruff format --check .` | clean | 2026-12-09 |
-| Types | `uv run mypy src` | no issues in 20 files | 2026-12-09 |
+| Lint | `uv run ruff check .`, `uv run ruff format --check .` | clean | 2026-12-10 |
+| Types | `uv run mypy src` | no issues in 20 files | 2026-12-10 |
 | Dashboard budget | `uv run python scripts/measure_dashboard.py` (and `--data-dir data`) | all within D-009 at M8: worst p95 39.4 ms seeded, 8.4 ms real | 2026-12-09 |
 | Live browser run | worker + Run now for quotes-js | 5 pages rendered, ok, 50 new quotes, fill 100% | 2026-12-09 |
 | No leftover browser | `tasklist /FI "IMAGENAME eq chrome-headless-shell.exe"` | 3 while the worker ran, 0 after Ctrl+Break | 2026-12-09 |

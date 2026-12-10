@@ -1,0 +1,19 @@
+# Wikipedia "List of mountains in Nepal": one sortable table of peaks with height, section, notes
+# and coordinates (D-013). Text is CC BY-SA 4.0: credit Wikipedia and share alike when republishing.
+# robots.txt allows /wiki/ pages (checked 2026-12-09). Live runs approved by the user 2026-12-09
+# (v1 acceptance check 1: a new recipe with no code changes); fixtures in
+# tests/fixtures/wikipedia-nepal-mountains/. Guide note: 04 - Source Recipes/Source - Wikipedia Nepal Mountains.md
+name: wikipedia-nepal-mountains
+topic: nepal-peaks
+start_urls: ["https://en.wikipedia.org/wiki/List_of_mountains_in_Nepal"]
+item: { css: "table.wikitable tr:has(> td)" }   # the header row uses th
+fields:
+  name:        { css: "td:nth-child(1)" }
+  metres:      { css: "td:nth-child(2)" }
+  feet:        { css: "td:nth-child(3)" }
+  section:     { css: "td:nth-child(4)" }       # range or region, e.g. "Khumbu Mahalangur"
+  notes:       { css: "td:nth-child(5)" }       # often empty
+  coordinates: { css: "td:nth-child(6) .geo-dec" }   # decimal, e.g. "27.9881°N 86.925°E"; a few rows have none
+require: [name, metres]
+max_pages: 1
+rate_limit: { per_domain_rps: 0.5 }

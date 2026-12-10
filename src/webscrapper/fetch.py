@@ -215,6 +215,10 @@ class Fetcher:
         if last is not None:
             due = last + self._host_interval(host)
             if now < due:
+                if due - now >= 0.1:  # shorter waits are noise in the log
+                    self._log(
+                        f"rate limit: waiting {due - now:.1f}s before the next request to {host}"
+                    )
                 self._sleep(due - now)
                 now = due
         self._last_request[host] = now

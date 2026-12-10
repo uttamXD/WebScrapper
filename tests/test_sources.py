@@ -62,8 +62,31 @@ def test_wikipedia_nepal_trekking_peaks() -> None:
     assert "Mera Peak" in names and "Yala Peak" in names and "Stok Kangri" not in names
 
 
+def test_wikipedia_nepal_mountains() -> None:
+    """v1 check 1: a recipe added with no code changes."""
+    rows = records("wikipedia-nepal-mountains", "List_of_mountains_in_Nepal.html")
+    assert len(rows) == 129
+    assert rows[0] == {
+        "name": "Mount Everest",
+        "metres": "8,848.86",
+        "feet": "29,031.7",
+        "section": "Khumbu Mahalangur",
+        "notes": "Earth's highest from sea level. Also known as Chomolungma (Tibet) and "
+        "Sagarm\u0101th\u0101 (Nepal)",
+        "coordinates": "27.9881\u00b0N 86.925\u00b0E",
+    }
+    assert rows[-1]["name"] == "Gokyo Ri"
+    assert sum(1 for r in rows if r["notes"] is None) == 23
+
+
 @pytest.mark.parametrize(
-    "name", ["ntb-trekking-permits", "ntb-park-entry-fees", "wikipedia-nepal-trekking-peaks"]
+    "name",
+    [
+        "ntb-trekking-permits",
+        "ntb-park-entry-fees",
+        "wikipedia-nepal-trekking-peaks",
+        "wikipedia-nepal-mountains",
+    ],
 )
 def test_single_page_recipes_fetch_one_page(name: str) -> None:
     recipe = load_recipe(RECIPES / f"{name}.yaml")

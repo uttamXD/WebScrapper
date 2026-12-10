@@ -7,6 +7,7 @@ import sqlite3
 import threading
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -393,6 +394,14 @@ def _limits(recipe_path: str) -> tuple[list[str], str]:
     path = Path(recipe_path)
     if not path.is_file():
         return [], "recipe not found"
+    # Parsing YAML is most of this page's time, so keep each recipe's result until its file changes.
+    stat = path.stat()
+    return _limits_of_file(recipe_path, stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=256)
+def _limits_of_file(recipe_path: str, mtime_ns: int, size: int) -> tuple[list[str], str]:
+    path = Path(recipe_path)
     try:
         recipe = load_recipe(path)
     except RecipeError:
