@@ -35,9 +35,19 @@ class Selector(_Strict):
 
 class FieldSpec(_Strict):
     css: str = Field(min_length=1)
-    get: Literal["text", "href", "datetime"] = "text"
+    get: Literal["text", "href", "datetime", "attr"] = "text"
+    # The attribute `get: attr` reads, e.g. title or data-lat (T-033).
+    attr: str | None = Field(default=None, min_length=1)
     # Keep every match, in page order, as a list (empty when nothing matches) (T-027).
     all: bool = False
+
+    @model_validator(mode="after")
+    def _attr_only_with_get_attr(self) -> Self:
+        if self.get == "attr" and self.attr is None:
+            raise ValueError("get: attr needs attr: <name>, e.g. attr: title")
+        if self.get != "attr" and self.attr is not None:
+            raise ValueError(f"attr: is only read with get: attr (this field has get: {self.get})")
+        return self
 
 
 class RateLimit(_Strict):

@@ -33,6 +33,9 @@ def _node_value(node: Node, spec: FieldSpec, page_url: str) -> str | None:
     if spec.get == "href":
         href = node.attributes.get("href")
         return urljoin(page_url, href.strip()) if href else None
+    if spec.get == "attr":
+        assert spec.attr is not None  # the recipe model requires it with get: attr
+        return (node.attributes.get(spec.attr) or "").strip() or None
     if spec.get == "datetime":
         raw = node.attributes.get("datetime") or _text(node)
         try:

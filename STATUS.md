@@ -4,13 +4,12 @@
 
 ## Where we are
 
-- Last milestone completed: v1 acceptance check (2026-12-10). v1 is done: M0 to M10 and all five v1 checks passed.
-- Check 4 (D-009 budget), re-measured on mains power: seeded year of use worst p95 24.4 ms (`/trends`), largest page 27.4 KB; real database worst p95 5.0 ms. The earlier 55 to 75 ms `/trends` reading came from the battery-powered, busy laptop.
-- The v1 check's changes (T-031, T-032, `wikipedia-nepal-mountains`) are uncommitted until the user approves the commit; `9d85980` is local, not pushed.
+- v1 done 2026-12-10 (`e3ee4e1`, pushed). Now taking items from the guide's `Backlog After v1.md`, one at a time; each gets a spec under "After v1" in `Milestone Specs.md`.
+- Last item completed: B1 recipe `get: attr` (2026-12-10, T-033): `{ css: ..., get: attr, attr: <name> }` reads any attribute. Uncommitted until the user approves.
 
 ## Next action
 
-Commit and push the v1 check work (user's approval), then pick the first item from the guide's `Backlog After v1.md` with the user.
+Commit B1 (user's approval), then ask the user which backlog item is next (suggested: JSON recipes, then the Travel Nepal hand-off).
 
 ## Open questions for the user
 
@@ -27,7 +26,7 @@ None. Department of Tourism (`tourismdepartment.gov.np/pages/trekking-routes/`) 
 - uv's install folder (`%APPDATA%\Python\Python314\Scripts`) is not on PATH; use `python -m uv` until it is added. In VS Code's terminal with `.venv` activated, run tools directly (`pytest`, `python -m webscrapper.worker`).
 - The `claude` CLI is not on PATH on this machine (sessions run from the VS Code extension), so `--add-dir` could not be checked. See the guide's `07 - Build Flow\Repo Location.md`.
 - The three workflow skills were copied to the guide folder's `.claude/skills/`. Sessions started from this repo may not list them; read them from there if needed.
-- books.toscrape.com listing titles are truncated; full titles need `get: attr` (in the guide's Backlog After v1).
+- `all: true` lists from one item do not pair up (Wikivoyage stops and their `data-lat`/`data-lon`: 24 stops, 22 positions on Annapurna Circuit); pairing is in the guide's backlog.
 - A run that fails part-way (block, retries exhausted, robots.txt) keeps no records or snapshots from pages it had already fetched.
 - Records saved before M6 by a run with a broken selector stay in the database; from M6 on, records missing a required field are not saved, but a broken optional field still saves records with that field empty (the run is flagged degraded).
 - Runs from before M6 have no `fill_rate` (NULL).
@@ -50,7 +49,7 @@ None. Department of Tourism (`tourismdepartment.gov.np/pages/trekking-routes/`) 
 
 | Check | Command | Result | Date |
 | --- | --- | --- | --- |
-| Tests | `uv run pytest` | 284 passed (real-Chromium tests included) | 2026-12-10 |
+| Tests | `uv run pytest` | 292 passed (real-Chromium tests included) | 2026-12-10 |
 | Dashboard budget, mains power (v1 check 4) | `uv run python scripts/measure_dashboard.py` (and `--data-dir data`) | all within D-009: worst p95 24.4 ms seeded, 5.0 ms real | 2026-12-10 |
 | Start command | `webscrapper.start` started by a harness, stopped with Ctrl+Break | dashboard 200, worker logged "worker stopped", exit 0 in 2.3 s, no process left | 2026-12-09 |
 | v1 check 1 and 3: new recipe from Run now | `webscrapper.start` + Run now for `wikipedia-nepal-mountains`, 4 runs | runs 16 to 19 ok, 129 records then 0 new, fill 96%; `rate limit: waiting 1.6s ...` in logs | 2026-12-09 |

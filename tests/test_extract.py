@@ -169,3 +169,61 @@ def test_extract_records_tags_each_record_with_its_page_and_fetch_time(books: Re
     assert (records[0].page_url, records[0].fetched_at) == (PAGE1_URL, "2026-12-08T09:30:00Z")
     assert (records[-1].page_url, records[-1].fetched_at) == (PAGE2_URL, "2026-12-08T09:30:02Z")
     assert records[-1].fields["price"] == "£33.63"
+
+
+# B1: get: attr reads any attribute.
+
+WIKIVOYAGE = Path(__file__).parent / "fixtures" / "wikivoyage-nepal-treks"
+
+
+def attr_recipe(fields: dict[str, dict[str, object]], item: str = "body") -> Recipe:
+    return Recipe.model_validate(
+        {
+            "name": "attr-demo",
+            "topic": "demo",
+            "start_urls": ["https://example.org/"],
+            "item": {"css": item},
+            "fields": fields,
+        }
+    )
+
+
+def test_get_attr_reads_full_titles_that_the_link_text_truncates() -> None:
+    recipe = attr_recipe(
+        {"title": {"css": "h3 a", "get": "attr", "attr": "title"}}, item="article.product_pod"
+    )
+    items = extract_items(page("index.html"), PAGE1_URL, recipe)
+    assert len(items) == 20
+    assert items[0] == {"title": "A Light in the Attic"}
+    assert all(isinstance(i["title"], str) and not i["title"].endswith("...") for i in items)
+
+
+def test_get_attr_with_all_reads_every_map_position_on_a_trek_page() -> None:
+    maplink = "a.mw-kartographer-maplink"
+    recipe = attr_recipe(
+        {
+            "lat": {"css": maplink, "get": "attr", "attr": "data-lat", "all": True},
+            "lon": {"css": maplink, "get": "attr", "attr": "data-lon", "all": True},
+        }
+    )
+    html = (WIKIVOYAGE / "Annapurna_Circuit.html").read_text(encoding="utf-8")
+    [item] = extract_items(html, "https://en.wikivoyage.org/wiki/Annapurna_Circuit", recipe)
+    assert isinstance(item["lat"], list) and isinstance(item["lon"], list)
+    assert len(item["lat"]) == len(item["lon"]) == 22
+    assert (item["lat"][0], item["lon"][0]) == ("28.231111", "84.3775")
+
+
+def test_get_attr_missing_or_blank_attribute_is_empty() -> None:
+    html = "<div><a>none</a><a title='  '>blank</a><a title=' Kept '>ok</a></div>"
+    one = attr_recipe({"t": {"css": "a", "get": "attr", "attr": "title"}}, item="div")
+    every = attr_recipe({"t": {"css": "a", "get": "attr", "attr": "title", "all": True}}, "div")
+    assert extract_items(html, "https://example.org/", one) == [{"t": None}]
+    assert extract_items(html, "https://example.org/", every) == [{"t": ["Kept"]}]
+    trimmed = attr_recipe({"t": {"css": "a[title*=K]", "get": "attr", "attr": "title"}}, "div")
+    assert extract_items(html, "https://example.org/", trimmed) == [{"t": "Kept"}]
+
+
+def test_get_attr_does_not_resolve_urls() -> None:
+    recipe = attr_recipe({"h": {"css": "a", "get": "attr", "attr": "href"}}, item="div")
+    items = extract_items("<div><a href='p2'>n</a></div>", "https://example.org/list/", recipe)
+    assert items == [{"h": "p2"}]

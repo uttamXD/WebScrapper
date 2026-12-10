@@ -43,6 +43,11 @@ def test_shipped_books_recipe_loads() -> None:
     assert r.require == ["title", "url", "price"]
 
 
+def test_get_attr_takes_the_attribute_name(tmp_path: Path) -> None:
+    r = load_recipe(write(tmp_path, VALID.replace("get: href", "get: attr, attr: data-lat")))
+    assert (r.fields["link"].get, r.fields["link"].attr) == ("attr", "data-lat")
+
+
 def test_get_defaults_to_text(tmp_path: Path) -> None:
     r = load_recipe(write(tmp_path, VALID.replace(", get: text", "")))
     assert r.fields["title"].get == "text"
@@ -63,6 +68,9 @@ def test_get_defaults_to_text(tmp_path: Path) -> None:
         (lambda t: t.replace("  link:", "  source_url:"), "reserved"),
         (lambda t: t + 'schedule: "every morning"\n', "schedule"),
         (lambda t: t + 'schedule: "0 25 * * *"\n', "schedule"),
+        (lambda t: t.replace("get: href", "get: attr"), "fields.link: get: attr needs attr:"),
+        (lambda t: t.replace("get: href", "get: href, attr: title"), "fields.link: attr: is"),
+        (lambda t: t.replace("get: href", "get: attr, attr: ''"), "fields.link.attr"),
     ],
     ids=[
         "missing-item",
@@ -77,6 +85,9 @@ def test_get_defaults_to_text(tmp_path: Path) -> None:
         "reserved-field-name",
         "schedule-not-cron",
         "schedule-bad-hour",
+        "attr-missing-name",
+        "attr-without-get-attr",
+        "attr-empty-name",
     ],
 )
 def test_invalid_recipe_names_the_problem_and_the_file(
